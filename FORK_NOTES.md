@@ -218,3 +218,58 @@ sanitized screenshots are retained outside the repository under
 
 Publication target: `origin/feat/vasco-command-center-layout` only; no main merge,
 upstream push, deployment or release.
+
+
+## Claude native login-status correction
+
+The original provider checker inspects environment/settings credentials and
+`~/.claude/.credentials.json`; it does not query macOS Keychain. The local
+credentials file is absent on this Mac. A direct native metadata check reported
+`loggedIn: true`, method `claude.ai`, with the expected configuration directory.
+The same check inside the restricted execution sandbox reported differently;
+validation therefore uses the normal local server execution context.
+
+No auth/provider implementation or credential store was modified. The new
+`server/modules/command-center/claude-status.service.ts` invokes the trusted
+server-configured `CLAUDE_CLI_PATH` (or `claude` from PATH) using fixed arguments
+`auth status --json`, `shell: false`, ignored stdin/stderr, and a temporary working
+directory. The CLI itself manages credential access; our code does not open or
+export Keychain contents or credential files. No AI message is sent.
+
+Only a consistent exit code plus boolean `loggedIn` result is accepted. The response
+contains a state, a whitelisted method, a generic failure category and check time.
+Raw stdout/stderr, email, account identifiers, paths and unknown fields are never
+logged or returned. Output is capped at 16 KiB. Malformed/failed checks show unknown.
+
+A shared single-flight promise allows only one process at a time across all clients.
+The lock remains held until process close, including after cancellation. A monotonic
+30-second cooldown starts after completion and includes failures. At five seconds,
+the process group is killed on macOS/Linux (direct process on Windows); this covers
+native helpers too. No subsequent check starts while the old process is closing.
+
+Fork-owned additions:
+- `server/modules/command-center/claude-status.service.ts`
+- `server/modules/command-center/tests/claude-status.service.test.ts`
+
+Fork-owned updates: command-center router, status hook, status panel caption and
+associated frontend tests. Additional upstream integration: `src/shared/api.ts`
+registers `/api/system/command-center/claude-status`. It inherits existing system
+route authentication. The original provider auth-status endpoint remains unchanged.
+
+Verification: 1,312 frontend tests passed; 10 command-center backend tests passed,
+including fixed argv/no-shell execution, output sanitization, concurrent callers,
+30-second caching, malformed output, oversized output, and timeout/real-child
+termination. Typecheck and lint passed. Native Mac service smoke check returned
+`signed-in`, method `claude.ai`, and two concurrent callers shared the result.
+Full build passed. In an isolated application account on this Mac (same built
+app and real native Claude configuration), the panel visibly showed Claude
+“已登入” / `signed-in`. Eight concurrent HTTP calls shared one check timestamp
+and returned only the four permitted fields. Screenshot retained outside the
+repository: `/tmp/vasco-claude-native-signed-in.png`.
+
+The existing browser-access host was unavailable, so no real application password
+was read. The throwaway app account/database and browser session were removed
+after verification; real sessions, settings and credentials were preserved.
+Port 3119 was stopped, and the regular port 3001 service uses the new build with
+the same loopback binding, configuration directory and operator-provided GX10
+environment setting. Refresh an already-open page to load the new frontend.

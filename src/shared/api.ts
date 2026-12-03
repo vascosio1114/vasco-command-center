@@ -200,6 +200,7 @@ const pluginAssetPath = (pluginName: string, assetFile: string) =>
 export const api = {
   commandCenter: {
     gx10Health: () => get('/api/system/command-center/gx10-health'),
+    claudeStatus: () => get('/api/system/command-center/claude-status'),
   },
   // Auth endpoints (no token required)
   auth: {

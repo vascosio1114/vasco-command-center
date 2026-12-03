@@ -6,7 +6,7 @@ import { CommandCenterStatusPanel } from '@/modules/command-center/CommandCenter
 
 vi.mock('@/shared/api', () => ({ api: {
   providers: { authStatus: async () => new Response(JSON.stringify({ success: true, data: { authenticated: true } })) },
-  commandCenter: { gx10Health: async () => new Response(JSON.stringify({ configured: false, state: 'unknown' })) },
+  commandCenter: { claudeStatus: async () => new Response(JSON.stringify({ state: 'signed-in' })), gx10Health: async () => new Response(JSON.stringify({ configured: false, state: 'unknown' })) },
 } }));
 
 test('closing the desktop panel restores focus to the reopen control and hides unconfigured GX10', async () => {

@@ -22,6 +22,12 @@ export function useCommandCenterStatus(active: boolean) {
 
     const readLogin = async (provider: 'claude' | 'codex'): Promise<LoginState> => {
       try {
+        if (provider === 'claude') {
+          const response = await api.commandCenter.claudeStatus();
+          if (!response.ok) return 'unknown';
+          const payload = await response.json();
+          return ['signed-in', 'signed-out', 'unknown'].includes(payload.state) ? payload.state : 'unknown';
+        }
         const response = await api.providers.authStatus(provider);
         if (!response.ok) return 'unknown';
         const payload = await response.json();

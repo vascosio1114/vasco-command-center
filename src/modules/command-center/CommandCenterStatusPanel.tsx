@@ -78,7 +78,7 @@ export function CommandCenterStatusPanel() {
           </div>
         )}
       </dl>
-      <p className="vasco-status-note">登入狀態由現有 provider API 回報，並不代表模型請求一定成功。</p>
+      <p className="vasco-status-note">Claude 由原生 CLI 唯讀檢查；Codex 由 provider API 回報。登入狀態並不代表模型請求一定成功。</p>
       {status.checkedAt && <p className="vasco-status-note">最後更新 · <time dateTime={status.checkedAt}>{new Date(status.checkedAt).toLocaleTimeString()}</time></p>}
     </>
   );

@@ -4,8 +4,11 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api } from '@/shared/api';
 import { useCommandCenterStatus } from '@/modules/command-center/hooks/useCommandCenterStatus';
 
-vi.mock('@/shared/api', () => ({ api: { providers: { authStatus: vi.fn() }, commandCenter: { gx10Health: vi.fn() } } }));
-beforeEach(() => vi.clearAllMocks());
+vi.mock('@/shared/api', () => ({ api: { providers: { authStatus: vi.fn() }, commandCenter: { gx10Health: vi.fn(), claudeStatus: vi.fn() } } }));
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(api.commandCenter.claudeStatus).mockImplementation(async () => new Response(JSON.stringify({ state: 'signed-in' })));
+});
 afterEach(() => { vi.useRealTimers(); });
 
 test('shows real auth states and hides an unconfigured GX10', async () => {
@@ -19,6 +22,7 @@ test('shows real auth states and hides an unconfigured GX10', async () => {
 });
 
 test('failed or malformed status is unknown rather than a claimed login', async () => {
+  vi.mocked(api.commandCenter.claudeStatus).mockImplementation(async () => new Response(JSON.stringify({ state: 'invalid' })));
   vi.mocked(api.providers.authStatus).mockResolvedValue(new Response(JSON.stringify({ success: false, data: { authenticated: true } })));
   vi.mocked(api.commandCenter.gx10Health).mockRejectedValue(new Error('unreachable'));
   const { result } = renderHook(() => useCommandCenterStatus(true));
@@ -29,6 +33,7 @@ test('failed or malformed status is unknown rather than a claimed login', async 
 
 test('closed panel makes no requests and ignores a late response after closing', async () => {
   const completions: Array<(response: Response) => void> = [];
+  vi.mocked(api.commandCenter.claudeStatus).mockImplementation(() => new Promise((resolve) => { completions.push(resolve); }));
   const login = vi.mocked(api.providers.authStatus).mockImplementation(() => new Promise((resolve) => { completions.push(resolve); }));
   const health = vi.mocked(api.commandCenter.gx10Health).mockResolvedValue(new Response(JSON.stringify({ configured: false, state: 'unknown' })));
   const { result, rerender } = renderHook(({ active }) => useCommandCenterStatus(active), { initialProps: { active: false } });
@@ -51,14 +56,14 @@ test('polling pauses in hidden pages and stops when the panel closes', async () 
   const { result, rerender } = renderHook(({ active }) => useCommandCenterStatus(active), { initialProps: { active: true } });
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
   expect(result.current.gx10?.state).toBe('offline');
-  expect(login).toHaveBeenCalledTimes(2);
+  expect(login).toHaveBeenCalledTimes(1);
   hidden = true;
   await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-  expect(login).toHaveBeenCalledTimes(2);
+  expect(login).toHaveBeenCalledTimes(1);
   hidden = false;
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0); });
-  expect(login).toHaveBeenCalledTimes(4);
+  expect(login).toHaveBeenCalledTimes(2);
   rerender({ active: false });
   await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-  expect(login).toHaveBeenCalledTimes(4);
+  expect(login).toHaveBeenCalledTimes(2);
 });
