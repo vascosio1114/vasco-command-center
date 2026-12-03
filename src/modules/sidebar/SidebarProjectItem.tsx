@@ -308,7 +308,7 @@ function SidebarProjectItem({
         <Button
           variant="ghost"
           className={cn(
-            'sticky top-0 z-10 flex w-full justify-between p-2 h-auto font-normal hover:bg-accent/50',
+            'vasco-project-row sticky top-0 z-10 flex w-full justify-between p-2 h-auto font-normal hover:bg-accent/50',
             isSelected
               ? 'bg-accent text-accent-foreground'
               : isStarred
@@ -318,6 +318,8 @@ function SidebarProjectItem({
               !isSelected &&
               'bg-yellow-50/50 dark:bg-yellow-900/10 hover:bg-yellow-100/50 dark:hover:bg-yellow-900/20',
           )}
+          aria-expanded={isExpanded}
+          data-selected={isSelected}
           onClick={selectAndToggleProject}
         >
           <div className="flex min-w-0 flex-1 items-center gap-3">

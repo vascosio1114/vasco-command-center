@@ -189,7 +189,7 @@ export default function SidebarContent({
 
   return (
     <div
-      className="flex h-full flex-col bg-background/80 backdrop-blur-sm md:w-full md:select-none"
+      className="vasco-sidebar flex h-full flex-col bg-background/80 backdrop-blur-sm md:w-full md:select-none"
       style={{}}
     >
       <SidebarHeader
@@ -708,7 +708,10 @@ export default function SidebarContent({
             </div>
           )
         ) : (
-          <SidebarProjectList {...projectListProps} includeOffPagePins />
+          <>
+            <div className="vasco-project-label">Projects <span>/ Chats</span></div>
+            <SidebarProjectList {...projectListProps} includeOffPagePins />
+          </>
         )}
       </ScrollArea>
 

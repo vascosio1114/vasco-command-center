@@ -1,0 +1,141 @@
+/* Personal fork skin. Keep all upstream behavior and attribution in their owning modules. */
+/* Extra specificity keeps tokens authoritative when App imports the brand before main's base CSS. */
+:root:root {
+  color-scheme: light;
+  --vasco-bg: #faf9f5;
+  --vasco-surface: #fffefa;
+  --vasco-sidebar: #f0efea;
+  --vasco-soft: #f5f4ef;
+  --vasco-text: #292c29;
+  --vasco-muted: #6b716b;
+  --vasco-line: #e0e2d9;
+  --vasco-accent: #176b55;
+  --vasco-accent-soft: #e6eee7;
+  --vasco-claude: #bd785d;
+  --vasco-shadow: 0 8px 30px #242c2409;
+  --vasco-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+  --vasco-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  /* Existing Tailwind components consume HSL channels, not hex values. */
+  --background: 48 33.333% 97.059%;
+  --foreground: 120 3.529% 16.667%;
+  --card: 48 100% 99.02%;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: 164.286 64.615% 25.49%;
+  --primary-foreground: 48 100% 99.02%;
+  --secondary: 50 16.667% 92.941%;
+  --secondary-foreground: var(--foreground);
+  --muted: 50 23.077% 94.902%;
+  --muted-foreground: 120 2.727% 43.137%;
+  --accent: 127.5 19.048% 91.765%;
+  --accent-foreground: var(--foreground);
+  --border: 73.333 13.433% 86.863%;
+  --input: var(--border);
+  --ring: var(--primary);
+  --nav-glass-bg: var(--secondary) / 1;
+  --nav-glass-blur: 0px;
+  --nav-glass-saturate: 1;
+  --nav-tab-glow: var(--primary) / 0.08;
+  --nav-tab-ring: var(--primary) / 0.12;
+  --nav-divider-color: var(--border) / 1;
+  --nav-input-bg: var(--card) / 1;
+  --nav-input-focus-ring: var(--primary) / 0.22;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --vasco-bg: #20221f;
+  --vasco-surface: #272a25;
+  --vasco-sidebar: #191c18;
+  --vasco-soft: #2d312a;
+  --vasco-text: #e8e9e0;
+  --vasco-muted: #a9b1a2;
+  --vasco-line: #3e4539;
+  --vasco-accent: #9cd0ae;
+  --vasco-accent-soft: #2e4031;
+  --vasco-claude: #e5a78d;
+  --vasco-shadow: 0 8px 30px #0002;
+  --background: 100 4.615% 12.745%;
+  --foreground: 66.667 16.981% 89.608%;
+  --card: 96 6.329% 15.49%;
+  --primary: 140.769 35.616% 71.373%;
+  --primary-foreground: 100 4.615% 12.745%;
+  --secondary: 105 7.692% 10.196%;
+  --muted: 94.286 7.692% 17.843%;
+  --muted-foreground: 92 8.772% 66.471%;
+  --accent: 130 16.364% 21.569%;
+  --border: 95 9.524% 24.706%;
+}
+
+html body, .vasco-workspace, .vasco-workspace .font-sans, .vasco-workspace .font-serif {
+  font-family: var(--vasco-font);
+}
+
+.vasco-workspace { font-size: 14px; line-height: 1.6; }
+.vasco-workspace code, .vasco-workspace pre, .vasco-workspace .font-mono {
+  font-family: var(--vasco-mono);
+}
+.vasco-workspace :is(button, input, textarea) { font-family: inherit; }
+.vasco-workspace :is(button, a, input, textarea):focus-visible {
+  outline: 2px solid var(--vasco-accent);
+  outline-offset: 3px;
+}
+
+.vasco-brand { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.vasco-brand-mark {
+  display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px;
+  border-radius: 7px; background: var(--vasco-text); color: var(--vasco-surface);
+  font: 18px Georgia, serif;
+}
+.vasco-brand h1 { font-size: 17px; font-weight: 650; letter-spacing: -.5px; line-height: 1.3; }
+.vasco-brand p { margin: 2px 0 0; color: var(--vasco-muted); font-size: 11px; }
+.vasco-workspace .vasco-sidebar { background: var(--vasco-sidebar); backdrop-filter: none; }
+.vasco-sidebar .vasco-project-row { background: transparent; border-radius: 6px; padding: 10px; }
+.vasco-sidebar .vasco-project-row:hover { background: var(--vasco-soft); }
+.vasco-sidebar .vasco-project-row[data-selected="true"] { background: var(--vasco-accent-soft); }
+.vasco-sidebar .vasco-chats {
+  margin: 3px 0 12px 20px; padding: 0 0 0 7px; border-color: var(--vasco-line);
+}
+.vasco-sidebar .vasco-chat-row { min-height: 38px; font-size: 12px; border-radius: 5px; }
+.vasco-sidebar .vasco-chat-row[data-selected="true"] {
+  background: var(--vasco-accent-soft); border-color: transparent; color: var(--vasco-text);
+}
+.vasco-sidebar .vasco-project-label {
+  display: flex; align-items: center; gap: 7px; padding: 12px 10px 8px;
+  color: var(--vasco-muted); font-size: 11px; letter-spacing: .3px;
+}
+.vasco-sidebar .vasco-project-label span { font-size: 10px; }
+.vasco-workspace .vasco-workspace-header {
+  background: var(--vasco-surface); border-color: var(--vasco-line); backdrop-filter: none;
+}
+.vasco-workspace .cm-editor, .vasco-workspace .cm-scroller { background: var(--vasco-surface); }
+.vasco-workspace .cm-gutters { background: var(--vasco-soft); color: var(--vasco-muted); }
+
+@media (min-width: 768px) {
+  .vasco-workspace .vasco-sidebar { padding: 8px 6px 0; }
+  .vasco-workspace .vasco-workspace-header { padding: 19px 28px; min-height: 77px; }
+}
+@media (max-width: 767px) {
+  .vasco-sidebar .vasco-chat-row { min-height: 44px; }
+}
+
+/* Keep transcript and composer surfaces on the mockup palette, including upstream dark utilities. */
+.vasco-workspace .chat-message.user [dir="auto"] {
+  background: var(--vasco-accent-soft); border-color: var(--vasco-line);
+}
+.vasco-workspace .chat-composer-shell form {
+  background: var(--vasco-surface); border-color: var(--vasco-line);
+  box-shadow: var(--vasco-shadow);
+}
+
+/* Upstream uses !important and WebKit text fill on placeholders in both themes. */
+html:root .vasco-workspace textarea::placeholder {
+  color: var(--vasco-muted) !important;
+  -webkit-text-fill-color: var(--vasco-muted) !important;
+  opacity: 1 !important;
+}
+.vasco-sidebar a[href="https://github.com/siteboon/claudecodeui"] {
+  color: var(--vasco-muted);
+}

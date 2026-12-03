@@ -4,6 +4,7 @@ import { scan } from 'react-scan'
 
 import App from '@/App'
 import '@/index.css'
+import '@/modules/command-center'
 import 'katex/dist/katex.min.css'
 
 // Initialize i18n

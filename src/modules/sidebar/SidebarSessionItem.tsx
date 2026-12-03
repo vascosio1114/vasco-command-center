@@ -436,11 +436,14 @@ function SidebarSessionItem({
       <div>
         <a
           href={`/session/${session.id}`}
+          data-selected={isSelected}
+          aria-current={isSelected ? 'page' : undefined}
           role={isSelecting ? 'checkbox' : undefined}
           aria-checked={isSelecting ? isChecked : undefined}
           aria-disabled={isSelecting && !isSelectable ? true : undefined}
           className={cn(
             buttonVariants({ variant: 'ghost' }),
+            'vasco-chat-row',
             treeRow
               ? 'h-auto w-full justify-start rounded-md border border-transparent bg-transparent px-1.5 py-1 text-left font-normal transition-colors duration-150'
               : 'h-auto w-full justify-start rounded-md border bg-card p-2 text-left font-normal transition-all duration-150',
