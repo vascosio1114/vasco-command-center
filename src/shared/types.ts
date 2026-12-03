@@ -2028,3 +2028,11 @@ type TaskStatus =
 
 /** A TaskMaster task's priority; high, medium and low are the known values and the string fallback tolerates anything else TaskMaster emits. */
 type TaskPriority = 'high' | 'medium' | 'low' | string;
+
+//----------------- COMMAND CENTER STATUS ------------
+/** Sanitized GX10 reachability result; never contains its private endpoint or credentials. */
+export type CommandCenterHealthStatus = {
+  configured: boolean;
+  state: 'online' | 'offline' | 'unknown';
+  checkedAt: string | null;
+};

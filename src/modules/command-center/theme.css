@@ -139,3 +139,120 @@ html:root .vasco-workspace textarea::placeholder {
 .vasco-sidebar a[href="https://github.com/siteboon/claudecodeui"] {
   color: var(--vasco-muted);
 }
+
+/* Phase 2: project tree, quiet navigation and the reference's reading column. */
+.vasco-workspace { --vasco-reading-width: 700px; }
+.vasco-workspace .vasco-sidebar { padding: 8px 10px 0; }
+.vasco-sidebar .vasco-brand { margin: 6px 0 16px; }
+.vasco-new-chat {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px;
+  padding: 10px 12px; margin: 12px 0; text-align: left; font-size: 13px;
+  border: 1px solid var(--vasco-line); border-radius: 6px; background: var(--vasco-surface);
+}
+.vasco-new-chat:hover { background: var(--vasco-soft); }
+.vasco-sidebar .nav-search-input {
+  background: var(--vasco-surface); border: 1px solid var(--vasco-line); border-radius: 6px;
+  font-size: 12px;
+}
+.vasco-sidebar .vasco-project-row { min-height: 44px; }
+.vasco-sidebar .vasco-project-row[data-selected="true"] { background: transparent; font-weight: 600; }
+.vasco-sidebar .vasco-project-row .text-sm { font-size: 12px; }
+.vasco-sidebar .vasco-project-row .text-xs { font-size: 10px; }
+.vasco-sidebar .vasco-chat-row { border-color: transparent; background: transparent; box-shadow: none; }
+.vasco-sidebar .vasco-chat-row:hover { background: var(--vasco-soft); }
+.vasco-sidebar .vasco-chat-row[data-selected="true"] { background: var(--vasco-accent-soft); }
+.vasco-sidebar .vasco-chats > button:first-child {
+  background: var(--vasco-surface); color: var(--vasco-text); border: 1px solid var(--vasco-line);
+  box-shadow: none; font-weight: 400;
+}
+.vasco-sidebar .vasco-open-source { padding-bottom: 14px; }
+.vasco-sidebar .vasco-open-source a { font-size: 10px; }
+
+.vasco-workspace .vasco-workspace-header { padding-right: 56px; }
+.vasco-workspace .vasco-workspace-tabs {
+  background: transparent; border: 0; box-shadow: none; gap: 4px;
+}
+.vasco-workspace .vasco-workspace-tabs [role="tab"] {
+  background: transparent; border: 1px solid transparent; box-shadow: none;
+  color: var(--vasco-muted); border-radius: 6px; font-size: 11px; font-weight: 400;
+}
+.vasco-workspace .vasco-workspace-tabs [role="tab"][aria-selected="true"] {
+  border-color: var(--vasco-line); background: var(--vasco-soft); color: var(--vasco-text);
+}
+.vasco-workspace .vasco-workspace-tabs [role="tab"]:hover { background: var(--vasco-soft); }
+.vasco-workspace .vasco-workspace-tabs [role="tab"] > span { display: inline; }
+.vasco-workspace .chat-content-width { max-width: var(--vasco-reading-width); }
+.vasco-workspace .chat-messages-pane { padding: 38px 28px 12px; scrollbar-width: thin; }
+.vasco-workspace .chat-messages-pane > .chat-content-width { padding-left: 0; padding-right: 0; }
+.vasco-workspace .chat-message { margin-bottom: 31px; font-size: 14px; line-height: 1.95; }
+.vasco-workspace .chat-message.user .group.max-w-full {
+  background: var(--vasco-sidebar); border: 0; border-radius: 14px; padding: 12px 17px; box-shadow: none;
+}
+.vasco-workspace .chat-message.user [dir="auto"] { background: transparent; padding: 0; border: 0; }
+.vasco-workspace .chat-message.user > div { width: auto; max-width: 90%; }
+.vasco-workspace .chat-message.user > div > .rounded-full { display: none; }
+.vasco-workspace .chat-message.assistant .prose,
+.vasco-workspace .chat-message.assistant .font-serif {
+  font-family: Georgia, "Noto Serif TC", serif; font-size: 15px; line-height: 2;
+}
+.vasco-workspace .chat-message.assistant .prose :is(code, pre) {
+  font-family: var(--vasco-mono); font-size: 13px; line-height: 1.6;
+}
+.vasco-workspace .chat-composer-shell { padding: 10px 28px 18px; }
+.vasco-workspace .chat-composer-shell form { border-radius: 16px; }
+.vasco-workspace .chat-composer-shell textarea {
+  font-size: 13px; line-height: 1.7; min-height: 55px;
+}
+
+.vasco-icon-button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 6px; }
+.vasco-icon-button:hover, .vasco-status-toggle:hover { background: var(--vasco-soft); }
+.vasco-status-toggle {
+  position: absolute; right: 12px; top: 21px; display: grid; place-items: center;
+  width: 34px; height: 34px; color: var(--vasco-muted); border: 1px solid var(--vasco-line);
+  border-radius: 6px; z-index: 20; background: var(--vasco-surface);
+}
+@media (min-width: 1200px) {
+  .vasco-status-toggle[aria-expanded="true"] { right: 362px; }
+}
+.vasco-status-panel {
+  flex: 0 0 350px; width: 350px; min-height: 0; padding: 23px 21px;
+  border-left: 1px solid var(--vasco-line); background: var(--vasco-surface);
+  color: var(--vasco-text); overflow-y: auto; scrollbar-width: thin;
+}
+.vasco-status-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.vasco-status-heading h2 { font-size: 13px; font-weight: 550; }
+.vasco-eyebrow { margin: 0 0 7px; color: var(--vasco-muted); font: 10px/1.5 var(--vasco-mono); letter-spacing: 1.5px; }
+.vasco-status-note { margin: 10px 0; color: var(--vasco-muted); font-size: 11px; line-height: 1.7; }
+.vasco-service-list { margin: 24px 0; }
+.vasco-service { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 20px 0; border-bottom: 1px solid var(--vasco-line); }
+.vasco-service dt { display: flex; gap: 9px; align-items: center; font-size: 12px; font-weight: 550; }
+.vasco-service dd { display: flex; gap: 6px; align-items: center; margin-left: auto; color: var(--vasco-muted); font-size: 11px; }
+.vasco-service > p { flex-basis: 100%; margin: 0; }
+.vasco-service-mark { display: grid; place-items: center; width: 27px; height: 27px; border: 1px solid var(--vasco-line); border-radius: 6px; font: 13px var(--vasco-mono); }
+.vasco-service:first-child .vasco-service-mark { color: var(--vasco-claude); font: 25px Georgia, serif; }
+.vasco-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--vasco-muted); }
+.vasco-service [data-state="online"] .vasco-status-dot,
+.vasco-service [data-state="signed-in"] .vasco-status-dot { background: var(--vasco-accent); }
+.vasco-service [data-state="offline"] .vasco-status-dot,
+.vasco-service [data-state="signed-out"] .vasco-status-dot { background: var(--vasco-claude); }
+.vasco-status-drawer {
+  position: fixed; inset: 0 0 0 auto; margin: 0; height: 100dvh; max-height: 100dvh;
+  max-width: min(350px, 92vw); border: 0; border-left: 1px solid var(--vasco-line);
+  font-family: var(--vasco-font);
+}
+.vasco-status-drawer::backdrop { background: #0006; }
+@media (max-width: 767px) {
+  .vasco-workspace .chat-messages-pane { padding: 24px 16px 8px; }
+  .vasco-workspace .chat-message { padding-left: 0; padding-right: 0; }
+  .vasco-workspace .chat-composer-shell { padding: 8px 16px 12px; }
+  .vasco-workspace .chat-message.user > div { max-width: 100%; }
+  .vasco-status-toggle { top: 8px; right: 8px; }
+  .vasco-workspace .vasco-workspace-header { padding-right: 50px; }
+}
+
+.vasco-project-icon { display: flex; align-items: center; gap: 7px; color: var(--vasco-muted); flex-shrink: 0; }
+.vasco-sidebar .vasco-chat-row .text-sm { font-size: 11px; }
+
+.vasco-project-actions { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); opacity: 0; pointer-events: none; background: var(--vasco-soft); }
+.vasco-project-row:hover .vasco-project-actions, .vasco-project-row:focus-within .vasco-project-actions { opacity: 1; pointer-events: auto; }
+.vasco-project-actions > svg { display: none; }

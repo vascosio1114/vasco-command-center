@@ -1,5 +1,7 @@
 import { memo } from 'react';
 
+import { CommandCenterStatusPanel } from '@/modules/command-center';
+
 import ProjectEffects from '@/modules/project-workspace/controllers/ProjectEffects';
 import type { ProjectWorkspaceShellProps } from '@/shared/types';
 import ProjectCommandPalette from '@/modules/project-workspace/ProjectCommandPalette';
@@ -31,6 +33,7 @@ function ProjectWorkspaceShell({
         />
       </div>
 
+      <CommandCenterStatusPanel />
       <ProjectCommandPalette />
       {/* Last flex child on purpose: when pinned it docks to the right of the main region. */}
       <ProjectQuickSettingsRegion />

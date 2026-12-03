@@ -208,6 +208,11 @@ export default function SidebarContent({
         onRefresh={onRefresh}
         isRefreshing={isRefreshing}
         onCreateProject={onCreateProject}
+        onNewChat={() => {
+          const project = projectListProps.selectedProject;
+          if (project) projectListProps.onNewSession(project);
+          else onCreateProject();
+        }}
         onCollapseSidebar={onCollapseSidebar}
         t={t}
       />

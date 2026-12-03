@@ -198,6 +198,9 @@ const pluginAssetPath = (pluginName: string, assetFile: string) =>
 // import a named method instead of assembling URLs of their own.
 
 export const api = {
+  commandCenter: {
+    gx10Health: () => get('/api/system/command-center/gx10-health'),
+  },
   // Auth endpoints (no token required)
   auth: {
     status: () => fetch('/api/auth/status'),

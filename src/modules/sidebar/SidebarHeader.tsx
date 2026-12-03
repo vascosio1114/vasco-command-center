@@ -2,10 +2,9 @@ import { FolderPlus, Plus, RefreshCw, Search, X, PanelLeftClose } from 'lucide-r
 import type { TFunction } from 'i18next';
 
 import { Button, Input } from '@/shared/ui';
-import { CommandCenterBrand } from '@/modules/command-center';
+import { CommandCenterBrand, CommandCenterSidebarActions } from '@/modules/command-center';
 import { IS_PLATFORM } from '@/shared/utils';
 import type { SidebarSearchMode } from '@/shared/types';
-import GitHubStarBadge from '@/modules/sidebar/GitHubStarBadge';
 import SidebarModeTabs from '@/modules/sidebar/SidebarModeTabs';
 
 const MOD_KEY =
@@ -27,6 +26,7 @@ type SidebarHeaderProps = {
   onRefresh: () => void;
   isRefreshing: boolean;
   onCreateProject: () => void;
+  onNewChat: () => void;
   onCollapseSidebar: () => void;
   t: TFunction;
 };
@@ -48,6 +48,7 @@ export default function SidebarHeader({
   onRefresh,
   isRefreshing,
   onCreateProject,
+  onNewChat,
   onCollapseSidebar,
   t,
 }: SidebarHeaderProps) {
@@ -116,13 +117,14 @@ export default function SidebarHeader({
           </div>
         </div>
 
-        <GitHubStarBadge />
+        <CommandCenterSidebarActions onNewChat={onNewChat} />
 
         {/* Search bar */}
         {showSearchTools && (
           <div className="mt-2.5 space-y-2">
             {/* Search mode toggle */}
             <SidebarModeTabs
+              conversationLabel="Chats"
               searchMode={searchMode}
               onSearchModeChange={onSearchModeChange}
               runningSessionsCount={runningSessionsCount}
@@ -198,10 +200,13 @@ export default function SidebarHeader({
           </div>
         </div>
 
+        <CommandCenterSidebarActions onNewChat={onNewChat} />
+
         {/* Mobile search */}
         {showSearchTools && (
           <div className="mt-2.5 space-y-2">
             <SidebarModeTabs
+              conversationLabel="Chats"
               searchMode={searchMode}
               onSearchModeChange={onSearchModeChange}
               runningSessionsCount={runningSessionsCount}

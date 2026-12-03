@@ -91,3 +91,130 @@ screenshots were retained outside the repository in `/tmp/vasco-command-center-r
 
 Publication target: `origin/feat/vasco-command-center-skin` only. No merge into
 `main`, upstream push, deployment, or release is part of this phase.
+
+
+## Phase 2: reference layout and real service status
+
+Phase 2 starts from fork commit `610366d35326f9523282823c0956366134d44410`;
+the upstream base at the beginning of this file remains unchanged.
+The user accepted phase 1 and reported a successful real Claude chat test.
+
+### Layout and attribution
+
+The personal sidebar now has a new-chat action, Projects / Chats navigation,
+folder/chevron project rows and indented chats. Existing session operations,
+project favorites, search modes and pagination remain available. GitHub Star,
+Report Issue and Join Community entries were removed as requested, including
+from the collapsed rail. The original repository Open Source link remains
+available in desktop/mobile layouts, and Settings > About is unchanged.
+All upstream licenses and copyright notices remain untouched.
+
+The four workspace tabs retain their navigation and keyboard behavior, with
+quieter borders and no raised pill bar. The chat column is capped at 700px,
+with reference spacing, serif assistant prose, a single user bubble and a
+rounded composer. Attachments, code blocks, model/permission menus and sending
+behavior remain upstream-owned.
+
+A collapsible status panel docks at 350px on wide layouts and uses a native
+modal drawer on narrower screens. It shows only the existing Claude/Codex
+provider auth-status API results plus an optional health check. API failures
+are labelled unknown, never assumed to be logged in. Login status does not
+promise that a model request will succeed. Closing the panel or hiding the
+page stops polling. It does not log in, change credentials or send chats.
+
+### Optional GX10 configuration
+
+Set `VASCO_GX10_HEALTH_URL` in the server environment or an untracked local
+`.env` file, then restart the server. No default/private hostname is shipped
+in source, browser bundles or this document. Unset/empty configuration hides
+GX10 entirely. The value must be an HTTP(S) URL with a `/health` path and no
+username, password, query string or fragment. Invalid configuration makes
+no outbound request and reports an unknown state without echoing the URL.
+
+`GET /api/system/command-center/gx10-health` is mounted under the existing
+protected system router. No auth/security middleware, login flow or provider
+permission code was modified. The health request sends only an Accept header,
+omits credentials, rejects redirects and times out after five seconds. It does
+not read any GX10 API-key setting, forward the caller's bearer token, parse the
+upstream body, or relay upstream headers, URLs or error messages.
+
+A single shared cache/in-flight request serves all clients of this server
+process. A new outbound check is allowed only after 30 seconds; failures use
+the same cooldown, starting after completion. Repeated API calls therefore
+return a cached result rather than repeatedly calling the health service.
+This is an in-memory single-server-instance limit, not a distributed quota.
+
+### Fork-owned additions
+
+- `server/modules/command-center/`: health service, thin router, public barrel
+  and focused timeout/credential/rate-limit tests.
+- `src/modules/command-center/CommandCenterStatusPanel.tsx`: dock/drawer and
+  real status display.
+- `src/modules/command-center/hooks/useCommandCenterStatus.ts`: read-only API
+  polling and visibility/unmount cleanup.
+- `src/modules/command-center/CommandCenterSidebarActions.tsx` and
+  `CommandCenterProjectIcon.tsx`: personal sidebar presentation.
+- `src/modules/command-center/tests/`: status semantics, hidden/closed polling,
+  and panel keyboard-focus regression coverage.
+- Existing `command-center/index.ts` and `theme.css` extend the phase 1 skin.
+
+### Additional upstream integration points
+
+| File | Phase 2 reason / merge guidance |
+| --- | --- |
+| `.env.example` | Document the optional environment variable without any actual address or key. |
+| `server/modules/system/system.module.ts` | Attach the fork router beneath the existing protected system router; preserve the update route and middleware unchanged. |
+| `src/shared/api.ts` | Centralize the new same-origin health endpoint. |
+| `src/shared/types.ts` | Document the sanitized health transport type shared by the status UI. |
+| `src/modules/project-workspace/ProjectWorkspaceShell.tsx` | Mount the status panel alongside the existing main region and quick settings. |
+| `src/modules/project-workspace/WorkspaceTabs.tsx` | Add a style hook; preserve tab definitions, plugin tabs and keyboard handling. |
+| `src/modules/sidebar/SidebarHeader.tsx` | Remove the Star badge and mount the personal new-chat action in both header layouts. |
+| `src/modules/sidebar/SidebarContent.tsx` | Bind new chat to the existing selected-project session action, falling back to project creation when none is selected. |
+| `src/modules/sidebar/SidebarModeTabs.tsx` | Accept an optional Chats label; preserve default translations for existing consumers/tests and all search modes. |
+| `src/modules/sidebar/SidebarProjectItem.tsx` | Display folder/chevron icons and move the existing favorite action to the row actions. |
+| `src/modules/sidebar/SidebarFooter.tsx` | Remove community/issue entries; retain Settings/update banners and make upstream attribution visible on mobile. |
+| `src/modules/sidebar/SidebarCollapsed.tsx` | Remove community/issue icons and retain Settings/update controls plus an Open Source link. |
+
+No changes to `server/index.ts`, auth/provider-auth source, permission controls,
+Settings > About, dependency manifests/lockfile, or licenses.
+
+### Phase 2 verification
+
+Verified on 2026-12-03:
+
+- Full frontend suite: 176 files, 1,312 tests passed. Final focused status/panel
+  tests also passed after the focus-return adjustment.
+- Health plus original system regression tests: 10 passed, including the real
+  abort-signal deadline behavior, concurrent deduplication, success/failure
+  cooldown, absence of credentials, invalid URL rejection and response sanitization.
+- Full build passed in the isolated copy; final frontend rebuilt after visual
+  fixes. Typecheck and lint passed; existing unrelated warnings remain.
+- Real app endpoint without authentication returned 401; the authenticated endpoint
+  returned `configured: false` without a URL or key when the variable was unset.
+- Browser checked 700px reading width, serif prose, light/dark themes, one-bubble
+  user messages, retained attribution, and no community/issue links.
+- Desktop panel close/reopen passed. The visible reopen button receives focus
+  after closing. Health resource count stayed at 5 before/after more than one
+  closed-panel polling interval, showing no additional requests while closed.
+- 390px layout had no document overflow. Native status drawer measured 350px,
+  hid unconfigured GX10, and closed with Escape. Files, Source Control and Chat
+  tabs switched correctly; Shell behavior is unchanged and covered by the
+  existing passing suite. No provider-backed shell or chat was launched.
+- The actual status API in the isolated run reported Codex signed in and an
+  error checking Claude; the UI displayed those results without substituting
+  successful chat connectivity for the API's login status.
+
+Tests used a separate application copy and throwaway database/workspace under
+`/tmp`, bound to `127.0.0.1:3117`.
+The user's existing phase 1 process on port 3001 and its build are not replaced.
+Only labelled local transcript fixtures are used to inspect chat typography;
+no Claude, Codex or other provider message is sent during phase 2 verification.
+
+Cleanup completed: the isolated browser and port 3117 service stopped, and the
+entire disposable application/database/workspace directory was removed. Four
+sanitized screenshots are retained outside the repository under
+`/tmp/vasco-command-center-layout-review/`. The existing phase 1 process on
+`127.0.0.1:3001` was confirmed still running and left intact.
+
+Publication target: `origin/feat/vasco-command-center-layout` only; no main merge,
+upstream push, deployment or release.

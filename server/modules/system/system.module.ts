@@ -3,6 +3,8 @@ import os from 'node:os';
 import spawn from 'cross-spawn';
 import type { Router } from 'express';
 
+import { createCommandCenterRouter } from '@/modules/command-center/index.js';
+
 import { createSystemRouter } from './system.routes.js';
 import { createSystemUpdateService } from './system.service.js';
 
@@ -58,5 +60,7 @@ export function createSystemModule(options: SystemModuleOptions): Router {
     logError: (message, detail) => console.error(message, detail ?? ''),
   });
 
-  return createSystemRouter(systemUpdateService);
+  const router = createSystemRouter(systemUpdateService);
+  router.use('/command-center', createCommandCenterRouter());
+  return router;
 }

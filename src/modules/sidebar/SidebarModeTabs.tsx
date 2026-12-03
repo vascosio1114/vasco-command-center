@@ -21,6 +21,7 @@ type SidebarModeTabsProps = {
   onSearchModeChange: (mode: SidebarSearchMode) => void;
   runningSessionsCount: number;
   t: TFunction;
+  conversationLabel?: string;
 };
 
 /**
@@ -36,10 +37,11 @@ export default function SidebarModeTabs({
   onSearchModeChange,
   runningSessionsCount,
   t,
+  conversationLabel,
 }: SidebarModeTabsProps) {
   const tabs: ModeTab[] = [
     { mode: 'projects', label: t('search.modeProjects'), icon: Folder, showLabel: true },
-    { mode: 'conversations', label: t('search.modeConversations'), icon: MessageSquare, showLabel: true },
+    { mode: 'conversations', label: conversationLabel ?? t('search.modeConversations'), icon: MessageSquare, showLabel: true },
     { mode: 'running', label: t('search.runningTooltip', 'Running sessions'), icon: Activity, showLabel: false },
     { mode: 'archived', label: t('search.archiveOnlyTooltip', 'Archive only'), icon: Archive, showLabel: false },
   ];
