@@ -6,6 +6,46 @@ import { test } from 'node:test';
 
 import { createUsageService } from '@/modules/command-center/usage.service.js';
 
+test('Claude status line snapshots are bounded, validated and whitelisted', async (context) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), 'claude-snapshot-'));
+  context.after(() => rm(home, { recursive: true, force: true }));
+  const dir = path.join(home, '.vasco-os');
+  await mkdir(dir);
+  const file = path.join(dir, 'claude-ratelimits.json');
+  const now = Date.parse('2026-12-04T12:00:00Z');
+  const observedAt = new Date(now).toISOString();
+  const future = now / 1000 + 100;
+  const raw = { used_percentage: 12.5, resets_at: future, extra: 'PRIVATE' };
+  const expected = { usedPercent: 12.5, resetsAt: new Date(future * 1000).toISOString(), stale: false };
+  const snapshot = { five_hour: raw, seven_day: raw, written_at: observedAt, session_id: 'PRIVATE', cwd: 'PRIVATE' };
+  const read = async () => (await createUsageService({ home, now: () => now, healthUrl: '' }).getUsage()).claude.rateLimits;
+  assert.deepEqual(await read(), { state: 'missing' });
+  for (const [name, input, output] of [
+    ['both windows / no extra keys', snapshot, { state: 'available', fiveHour: expected, weekly: expected, observedAt }],
+    ['one null', { ...snapshot, five_hour: null }, { state: 'available', fiveHour: null, weekly: expected, observedAt }],
+    ['one stale / clamp', { ...snapshot, five_hour: { used_percentage: 120, resets_at: now / 1000 } },
+      { state: 'available', fiveHour: { usedPercent: 100, resetsAt: observedAt, stale: true }, weekly: expected, observedAt }],
+    ['clamp negative', { ...snapshot, five_hour: { ...raw, used_percentage: -10 } },
+      { state: 'available', fiveHour: { ...expected, usedPercent: 0 }, weekly: expected, observedAt }],
+    ['all stale', { ...snapshot, five_hour: { ...raw, resets_at: 1 }, seven_day: null }, { state: 'stale', observedAt }],
+    ['both null', { ...snapshot, five_hour: null, seven_day: null }, { state: 'stale', observedAt }],
+    ['future timestamp', { ...snapshot, written_at: new Date(now + 300001).toISOString() }, { state: 'invalid' }],
+    ['invalid calendar date', { ...snapshot, written_at: '2026-02-30T12:00:00Z' }, { state: 'invalid' }],
+    ['numeric string', { ...snapshot, five_hour: { ...raw, used_percentage: '12' } }, { state: 'invalid' }],
+    ['nonpositive reset', { ...snapshot, five_hour: { ...raw, resets_at: 0 } }, { state: 'invalid' }],
+    ['unrepresentable reset', { ...snapshot, five_hour: { ...raw, resets_at: 1e100 } }, { state: 'invalid' }],
+    ['malformed', '{', { state: 'invalid' }],
+    ['oversized', ' '.repeat(4097), { state: 'invalid' }],
+    ['overflow', '{"five_hour":{"used_percentage":1e400,"resets_at":1},"seven_day":null,"written_at":"2026-12-04T12:00:00Z"}', { state: 'invalid' }],
+  ] as const) {
+    await writeFile(file, typeof input === 'string' ? input : JSON.stringify(input));
+    assert.deepEqual(await read(), output, name);
+  }
+  await rm(file);
+  await mkdir(file);
+  assert.deepEqual(await read(), { state: 'invalid' }, 'unreadable as a file');
+});
+
 test('local windows, Claude dedupe, Codex event usage, malformed lines and old files', async (context) => {
   const home = await mkdtemp(path.join(os.tmpdir(), 'usage-test-'));
   context.after(() => rm(home, { recursive: true, force: true }));

@@ -7,16 +7,17 @@ const WINDOWS: Record<string, string> = { today: '今日（本地時間）', las
 const format = new Intl.NumberFormat('en-US');
 const localTime = new Intl.DateTimeFormat('zh-HK', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
-/** Used by CommandCenterStatusPanel to show local token estimates and observed Codex plan usage. */
+/** Used by CommandCenterStatusPanel to show local token estimates and observed plan usage. */
 export function UsageTab({ active }: { active: boolean }) {
   const { data, state } = useCommandCenterData<CommandCenterUsage>(active, api.commandCenter.usage);
   return <div className="vasco-data-tab">
-    <p className="vasco-status-note">Claude 用量為本機 log 估算；無法讀取 Pro 方案的實際用量上限。Codex 方案用量來自最近一次有配額資料的回應。Token 統計並非帳單或剩餘配額。</p>
+    <p className="vasco-status-note">Claude 有資料時使用 status line 用量，Token 統計為本機 log 估算。Codex 方案用量來自最近一次有配額資料的回應。Token 統計並非帳單或剩餘配額。</p>
     {state === 'loading' && <p role="status">載入中…</p>}
     {state === 'error' && <p role="status">無法讀取用量</p>}
     {state === 'ready' && data && <>
       {(['claude', 'codex'] as const).map((provider) => <section key={provider}>
         <h3>{provider === 'claude' ? 'Claude' : 'Codex'}</h3>
+        {provider === 'claude' && <ClaudeRateLimits limits={data.claude.rateLimits} />}
         {provider === 'codex' && <>
           {([['fiveHour', '5 小時'], ['weekly', '每週']] as const).map(([key, label]) => {
             const window = data.codex.rateLimits?.[key];
@@ -47,4 +48,23 @@ export function UsageTab({ active }: { active: boolean }) {
       <section><h3>Grok</h3><p>未有數據</p></section>
     </>}
   </div>;
+}
+
+function ClaudeRateLimits({ limits }: { limits: CommandCenterUsage['claude']['rateLimits'] }) {
+  if (!limits || limits.state === 'missing') return <p className="vasco-status-note">未有 status line 資料，以下為本機 log 估算</p>;
+  if (limits.state === 'invalid') return <p className="vasco-status-note">status line 資料無法讀取，以下為本機 log 估算</p>;
+  if (limits.state === 'stale') return <p className="vasco-status-note">status line 資料已過重置時間（資料時間：{localTime.format(new Date(limits.observedAt))}），以下為本機 log 估算</p>;
+  if (limits.state !== 'available') return null;
+  return <>
+    {([['fiveHour', '5 小時'], ['weekly', '每週']] as const).map(([key, label]) => {
+      const window = limits[key];
+      return <div key={key}>
+        <p>{label}：{window ? `${format.format(window.usedPercent)}%` : '未有數據'}</p>
+        {window && <p className="vasco-status-note">重置：{localTime.format(new Date(window.resetsAt))}
+          {window.stale && ' · 已過重置時間，數據可能過時（以下為本機估算）'}
+        </p>}
+      </div>;
+    })}
+    <p className="vasco-status-note">資料時間：{localTime.format(new Date(limits.observedAt))}（Claude Code status line）</p>
+  </>;
 }

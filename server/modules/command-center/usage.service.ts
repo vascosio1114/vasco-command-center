@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
+import { open, readdir, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -12,6 +12,50 @@ const CODEX_FIELDS = { input: 'input_tokens', cachedInput: 'cached_input_tokens'
 
 type RateLimitWindow = { usedPercent: number; resetsAt: string; windowMinutes: number };
 type CodexRateLimits = { fiveHour: RateLimitWindow | null; weekly: RateLimitWindow | null; observedAt: string; planType?: string };
+type ClaudeWindow = { usedPercent: number; resetsAt: string; stale: boolean };
+type ClaudeRateLimits = { state: 'available'; fiveHour: ClaudeWindow | null; weekly: ClaudeWindow | null; observedAt: string }
+  | { state: 'missing' | 'invalid' } | { state: 'stale'; observedAt: string };
+
+async function readClaudeRateLimits(home: string, now: number): Promise<ClaudeRateLimits> {
+  try {
+    const file = await open(path.join(home, '.vasco-os/claude-ratelimits.json'), 'r');
+    let value;
+    try {
+      // Read at most one byte beyond the limit, even if the file grows during the read.
+      const buffer = Buffer.alloc(4097);
+      let size = 0;
+      while (size < buffer.length) {
+        const { bytesRead } = await file.read(buffer, size, buffer.length - size, null);
+        if (!bytesRead) break;
+        size += bytesRead;
+      }
+      if (size > 4096) return { state: 'invalid' };
+      value = JSON.parse(buffer.subarray(0, size).toString('utf8'));
+    } finally { await file.close(); }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { state: 'invalid' };
+    const stamp = value.written_at;
+    // Require an ISO UTC timestamp, including a real calendar date (Date.parse normalizes invalid days).
+    if (typeof stamp !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(stamp)) return { state: 'invalid' };
+    const time = Date.parse(stamp);
+    if (!Number.isFinite(time) || time > now + 5 * 60_000 || new Date(time).toISOString().slice(0, 19) !== stamp.slice(0, 19)) return { state: 'invalid' };
+    const observedAt = new Date(time).toISOString();
+    function window(raw: unknown): ClaudeWindow | null {
+      if (raw === null) return null;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid window');
+      const { used_percentage: percent, resets_at: reset } = raw as Record<string, unknown>;
+      if (typeof percent !== 'number' || !Number.isFinite(percent) || typeof reset !== 'number' || !Number.isFinite(reset) || reset <= 0) throw new Error('Invalid numbers');
+      const date = new Date(reset * 1000);
+      if (!Number.isFinite(date.getTime())) throw new Error('Invalid reset');
+      return { usedPercent: Math.min(100, Math.max(0, percent)), resetsAt: date.toISOString(), stale: date.getTime() <= now };
+    }
+    const fiveHour = window(value.five_hour);
+    const weekly = window(value.seven_day);
+    if ((!fiveHour || fiveHour.stale) && (!weekly || weekly.stale)) return { state: 'stale', observedAt };
+    return { state: 'available', fiveHour, weekly, observedAt };
+  } catch (error) {
+    return { state: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'invalid' };
+  }
+}
 
 function parseRateLimits(value: Record<string, unknown>, timestamp: number): CodexRateLimits {
   const result: CodexRateLimits = { fiveHour: null, weekly: null, observedAt: new Date(timestamp).toISOString() };
@@ -60,7 +104,7 @@ export function createUsageService({ home = os.homedir(), now = Date.now, health
     const end = now();
     const start = new Date(end);
     start.setHours(0, 0, 0, 0);
-    const claude = { today: totals(CLAUDE_FIELDS), last7Days: totals(CLAUDE_FIELDS), last5Hours: totals(CLAUDE_FIELDS) };
+    const claude = { today: totals(CLAUDE_FIELDS), last7Days: totals(CLAUDE_FIELDS), last5Hours: totals(CLAUDE_FIELDS), rateLimits: await readClaudeRateLimits(home, end) };
     const codex = { today: totals(CODEX_FIELDS), last7Days: totals(CODEX_FIELDS), rateLimits: null as CodexRateLimits | null };
     let latestRateLimitsAt = -Infinity;
     const seen = new Set<string>();

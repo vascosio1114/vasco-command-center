@@ -2045,7 +2045,11 @@ export type CommandCenterCodexTotals = { input: number; cachedInput: number; out
 export type CommandCenterCodexRateLimitWindow = { usedPercent: number; resetsAt: string; windowMinutes: number };
 /** Sanitized usage response with local rolling windows and cumulative GX10 counters. */
 export type CommandCenterUsage = {
-  claude: { today: CommandCenterClaudeTotals; last7Days: CommandCenterClaudeTotals; last5Hours: CommandCenterClaudeTotals };
+  claude: {
+    today: CommandCenterClaudeTotals; last7Days: CommandCenterClaudeTotals; last5Hours: CommandCenterClaudeTotals;
+    rateLimits: { state: 'available'; fiveHour: CommandCenterClaudeRateLimitWindow | null; weekly: CommandCenterClaudeRateLimitWindow | null; observedAt: string }
+      | { state: 'missing' | 'invalid' } | { state: 'stale'; observedAt: string };
+  };
   codex: {
     today: CommandCenterCodexTotals; last7Days: CommandCenterCodexTotals;
     rateLimits: {
@@ -2058,6 +2062,8 @@ export type CommandCenterUsage = {
   gemini: { state: 'no-data' };
   grok: { state: 'no-data' };
 };
+/** Whitelisted Claude status line window; stale means its reset has already passed. */
+export type CommandCenterClaudeRateLimitWindow = { usedPercent: number; resetsAt: string; stale: boolean };
 /** Read-only schedule table metadata and latest report state; never includes report contents. */
 export type CommandCenterSchedules = {
   configured: boolean;
