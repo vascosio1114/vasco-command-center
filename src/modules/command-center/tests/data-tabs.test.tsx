@@ -38,7 +38,7 @@ test('tabs fetch on visibility, support keyboard navigation and display labelled
   expect(document.activeElement).toBe(screen.getByRole('tab', { name: '用量' }));
   await waitFor(() => expect(screen.getAllByText('12,345')).toHaveLength(3));
   expect(screen.getAllByText('未有數據')).toHaveLength(2);
-  expect(screen.getByText(/無法讀取 Pro/)).toBeTruthy();
+  expect(screen.getByText(/Claude 有資料時使用 status line 用量/)).toBeTruthy();
   expect(screen.getByText('5 小時：未有數據')).toBeTruthy();
   expect(screen.getByText('每週：未有數據')).toBeTruthy();
   expect(screen.getByText(/自伺服器啟動起累計/)).toBeTruthy();
@@ -76,6 +76,37 @@ test.each([false, true])('Codex quota windows show local resets, observation tim
   expect(screen.getByText(`資料時間：${localTime.format(new Date(observedAt))}（最近一次 Codex 回應）`)).toBeTruthy();
   expect(screen.getAllByText('12,345')).toHaveLength(3);
   expect(screen.getAllByText('70')).toHaveLength(2);
+});
+
+test.each(['available', 'partial', 'mixed', 'missing', 'invalid', 'stale'] as const)('Claude status line state %s preserves token estimates', async (state) => {
+  const observedAt = '2026-12-04T12:00:00.000Z';
+  const resetsAt = '2026-12-10T12:00:00.000Z';
+  const localTime = new Intl.DateTimeFormat('zh-HK', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const available = ['available', 'partial', 'mixed'].includes(state);
+  const rateLimits = available ? { state: 'available', observedAt,
+    fiveHour: state === 'partial' ? null : { usedPercent: 12.5, resetsAt, stale: state === 'mixed' },
+    weekly: { usedPercent: 40, resetsAt, stale: false },
+  } : { state, observedAt };
+  vi.mocked(api.commandCenter.usage).mockResolvedValue(Response.json({
+    claude: { today: claude, last7Days: claude, last5Hours: claude, rateLimits },
+    codex: { today: codex, last7Days: codex, rateLimits: null }, gx10: { configured: false },
+  }));
+  render(createElement(UsageTab, { active: true }));
+  await waitFor(() => expect(screen.getAllByText('12,345')).toHaveLength(3));
+  if (available) {
+    expect(screen.getByText('每週：40%')).toBeTruthy();
+    expect(screen.getAllByText(state === 'partial' ? '5 小時：未有數據' : '5 小時：12.5%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`重置：${localTime.format(new Date(resetsAt))}`).length).toBeGreaterThan(0);
+    expect(screen.getByText(`資料時間：${localTime.format(new Date(observedAt))}（Claude Code status line）`)).toBeTruthy();
+    expect(screen.queryByText(/已過重置時間，數據可能過時（以下為本機估算）/) !== null).toBe(state === 'mixed');
+  } else {
+    const notes = {
+      missing: '未有 status line 資料，以下為本機 log 估算',
+      invalid: 'status line 資料無法讀取，以下為本機 log 估算',
+      stale: `status line 資料已過重置時間（資料時間：${localTime.format(new Date(observedAt))}），以下為本機 log 估算`,
+    };
+    expect(screen.getByText(notes[state as keyof typeof notes])).toBeTruthy();
+  }
 });
 
 test('inactive reads are skipped and late responses are ignored', async () => {
