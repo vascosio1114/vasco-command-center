@@ -1,3 +1,5 @@
+import { validateGx10HealthUrl } from '@/shared/index.js';
+
 const HEALTH_INTERVAL_MS = 30_000;
 const HEALTH_TIMEOUT_MS = 5_000;
 
@@ -20,18 +22,7 @@ export function createHealthService({
   now = Date.now,
 }: HealthServiceOptions = {}) {
   const configured = Boolean(healthUrl?.trim());
-  let target: URL | null = null;
-  try {
-    const candidate = new URL(healthUrl?.trim() ?? '');
-    // Do not allow embedded credentials or token-bearing query strings, nor forward redirects.
-    if (['http:', 'https:'].includes(candidate.protocol)
-      && !candidate.username && !candidate.password && !candidate.search && !candidate.hash
-      && /^\/health\/?$/.test(candidate.pathname)) {
-      target = candidate;
-    }
-  } catch {
-    // Invalid configuration is reported without echoing any part of the URL.
-  }
+  const target = validateGx10HealthUrl(healthUrl);
 
   let cached: HealthStatus = { configured, state: 'unknown', checkedAt: null };
   let nextCheckAt = 0;

@@ -199,6 +199,8 @@ const pluginAssetPath = (pluginName: string, assetFile: string) =>
 
 export const api = {
   commandCenter: {
+    usage: () => get('/api/system/command-center/usage'),
+    schedules: () => get('/api/system/command-center/schedules'),
     gx10Health: () => get('/api/system/command-center/gx10-health'),
     claudeStatus: () => get('/api/system/command-center/claude-status'),
   },

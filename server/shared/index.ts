@@ -15,3 +15,6 @@ export { sliceTailPage } from './utils.js';
 // Session persistence uses canonical path normalization and fork/history metadata.
 export { normalizeProjectPath } from './utils.js';
 export type { SessionForkAncestor } from './types.js';
+export { validateGx10HealthUrl } from './utils.js';
+// Command-center schedules reuse the existing non-executable YAML reader.
+export { parseFrontMatter } from './frontmatter.js';
