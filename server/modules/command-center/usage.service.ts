@@ -10,6 +10,28 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 const CLAUDE_FIELDS = { input: 'input_tokens', output: 'output_tokens', cacheCreation: 'cache_creation_input_tokens', cacheRead: 'cache_read_input_tokens' };
 const CODEX_FIELDS = { input: 'input_tokens', cachedInput: 'cached_input_tokens', output: 'output_tokens', reasoningOutput: 'reasoning_output_tokens', total: 'total_tokens' };
 
+type RateLimitWindow = { usedPercent: number; resetsAt: string; windowMinutes: number };
+type CodexRateLimits = { fiveHour: RateLimitWindow | null; weekly: RateLimitWindow | null; observedAt: string; planType?: string };
+
+function parseRateLimits(value: Record<string, unknown>, timestamp: number): CodexRateLimits {
+  const result: CodexRateLimits = { fiveHour: null, weekly: null, observedAt: new Date(timestamp).toISOString() };
+  if (typeof value.plan_type === 'string') result.planType = value.plan_type;
+  for (const raw of [value.primary, value.secondary]) {
+    if (!raw || typeof raw !== 'object') continue;
+    const window = raw as Record<string, unknown>;
+    const { used_percent: percent, resets_at: reset, window_minutes: minutes } = window;
+    // Slot names do not imply duration. Ignore unknown window durations.
+    if (minutes !== 300 && minutes !== 10080) continue;
+    if (typeof percent !== 'number' || !Number.isFinite(percent) || typeof reset !== 'number' || !Number.isFinite(reset)) continue;
+    const resetsAt = new Date(reset * 1000);
+    if (!Number.isFinite(resetsAt.getTime())) continue;
+    result[minutes === 300 ? 'fiveHour' : 'weekly'] = {
+      usedPercent: Math.min(100, Math.max(0, percent)), resetsAt: resetsAt.toISOString(), windowMinutes: minutes,
+    };
+  }
+  return result;
+}
+
 function totals<T extends Record<string, string>>(fields: T): Record<keyof T, number> {
   return Object.fromEntries(Object.keys(fields).map((key) => [key, 0])) as Record<keyof T, number>;
 }
@@ -25,7 +47,7 @@ async function* recentFiles(dir: string, since: number): AsyncGenerator<string> 
   }
 }
 
-/** Used by command-center routes and tests; only aggregated counters leave this service. */
+/** Used by command-center routes and tests; exposes counters and whitelisted plan usage only. */
 export function createUsageService({ home = os.homedir(), now = Date.now, healthUrl = process.env.VASCO_GX10_HEALTH_URL, request = fetch }: {
   home?: string; now?: () => number; healthUrl?: string; request?: typeof fetch;
 } = {}) {
@@ -39,10 +61,12 @@ export function createUsageService({ home = os.homedir(), now = Date.now, health
     const start = new Date(end);
     start.setHours(0, 0, 0, 0);
     const claude = { today: totals(CLAUDE_FIELDS), last7Days: totals(CLAUDE_FIELDS), last5Hours: totals(CLAUDE_FIELDS) };
-    const codex = { today: totals(CODEX_FIELDS), last7Days: totals(CODEX_FIELDS) };
+    const codex = { today: totals(CODEX_FIELDS), last7Days: totals(CODEX_FIELDS), rateLimits: null as CodexRateLimits | null };
+    let latestRateLimitsAt = -Infinity;
     const seen = new Set<string>();
     for (const provider of ['claude', 'codex'] as const) {
       const dir = path.join(home, provider === 'claude' ? '.claude/projects' : '.codex/sessions');
+      // Quota observations older than a week are past the weekly reset, so the 7-day scan bound also applies to them.
       for await (const file of recentFiles(dir, end - WEEK)) {
         const input = createReadStream(file);
         const lines = createInterface({ input, crlfDelay: Infinity });
@@ -54,6 +78,13 @@ export function createUsageService({ home = os.homedir(), now = Date.now, health
               const entry = JSON.parse(line);
               const timestamp = typeof entry?.timestamp === 'string' ? Date.parse(entry.timestamp) : NaN;
               if (!Number.isFinite(timestamp) || timestamp < end - WEEK || timestamp > end) continue;
+              if (provider === 'codex' && entry.type === 'event_msg' && entry.payload?.type === 'token_count') {
+                const rateLimits = entry.payload.rate_limits;
+                if (rateLimits && typeof rateLimits === 'object' && !Array.isArray(rateLimits) && timestamp > latestRateLimitsAt) {
+                  codex.rateLimits = parseRateLimits(rateLimits, timestamp);
+                  latestRateLimitsAt = timestamp;
+                }
+              }
               const usage = provider === 'claude' ? entry.message?.usage : entry.payload?.info?.last_token_usage;
               if (!usage || typeof usage !== 'object') continue;
               if (provider === 'claude') {

@@ -2041,10 +2041,19 @@ export type CommandCenterHealthStatus = {
 export type CommandCenterClaudeTotals = { input: number; output: number; cacheCreation: number; cacheRead: number };
 /** Codex event totals; cached input and reasoning output are subsets, not extra tokens. */
 export type CommandCenterCodexTotals = { input: number; cachedInput: number; output: number; reasoningOutput: number; total: number };
+/** A sanitized Codex quota window; reset time is ISO and usage is clamped to 0–100 percent. */
+export type CommandCenterCodexRateLimitWindow = { usedPercent: number; resetsAt: string; windowMinutes: number };
 /** Sanitized usage response with local rolling windows and cumulative GX10 counters. */
 export type CommandCenterUsage = {
   claude: { today: CommandCenterClaudeTotals; last7Days: CommandCenterClaudeTotals; last5Hours: CommandCenterClaudeTotals };
-  codex: { today: CommandCenterCodexTotals; last7Days: CommandCenterCodexTotals };
+  codex: {
+    today: CommandCenterCodexTotals; last7Days: CommandCenterCodexTotals;
+    rateLimits: {
+      fiveHour: CommandCenterCodexRateLimitWindow | null;
+      weekly: CommandCenterCodexRateLimitWindow | null;
+      observedAt: string; planType?: string;
+    } | null;
+  };
   gx10: { configured: boolean; state: 'unknown' | 'available' | 'unavailable'; prompt: number; generation: number };
   gemini: { state: 'no-data' };
   grok: { state: 'no-data' };
