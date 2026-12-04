@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { api } from '@/shared/api';
 import { CommandCenterStatusPanel } from '@/modules/command-center/CommandCenterStatusPanel';
 import { useCommandCenterData } from '@/modules/command-center/hooks/useCommandCenterData';
+import { UsageTab } from '@/modules/command-center/UsageTab';
 
 vi.mock('@/shared/api', () => ({ api: {
   providers: { authStatus: vi.fn() },
@@ -19,7 +20,7 @@ beforeEach(() => {
   vi.mocked(api.providers.authStatus).mockImplementation(async () => Response.json({ success: true, data: { authenticated: true } }));
   vi.mocked(api.commandCenter.gx10Health).mockImplementation(async () => Response.json({ configured: false, state: 'unknown' }));
   vi.mocked(api.commandCenter.usage).mockImplementation(async () => Response.json({
-    claude: { today: claude, last7Days: claude, last5Hours: claude }, codex: { today: codex, last7Days: codex },
+    claude: { today: claude, last7Days: claude, last5Hours: claude }, codex: { today: codex, last7Days: codex, rateLimits: null },
     gx10: { configured: true, state: 'available', prompt: 1000, generation: 2000 }, gemini: { state: 'no-data' }, grok: { state: 'no-data' },
   }));
   vi.mocked(api.commandCenter.schedules).mockImplementation(async () => Response.json({ configured: true, tasks: [{
@@ -38,6 +39,8 @@ test('tabs fetch on visibility, support keyboard navigation and display labelled
   await waitFor(() => expect(screen.getAllByText('12,345')).toHaveLength(3));
   expect(screen.getAllByText('未有數據')).toHaveLength(2);
   expect(screen.getByText(/無法讀取 Pro/)).toBeTruthy();
+  expect(screen.getByText('5 小時：未有數據')).toBeTruthy();
+  expect(screen.getByText('每週：未有數據')).toBeTruthy();
   expect(screen.getByText(/自伺服器啟動起累計/)).toBeTruthy();
   expect(screen.getAllByText(/輸入 · 本機 log 估算/).length).toBeGreaterThan(0);
   expect(api.commandCenter.schedules).not.toHaveBeenCalled();
@@ -49,6 +52,30 @@ test('tabs fetch on visibility, support keyboard navigation and display labelled
   fireEvent.click(screen.getByRole('button', { name: '收起服務狀態' }));
   expect(api.commandCenter.usage).toHaveBeenCalledTimes(1);
   expect(api.commandCenter.schedules).toHaveBeenCalledTimes(1);
+});
+
+test.each([false, true])('Codex quota windows show local resets, observation time and stale status (fiveHour=%s)', async (hasFiveHour) => {
+  const observedAt = new Date(Date.now() - 60000).toISOString();
+  const expired = new Date(Date.now() - 1000).toISOString();
+  const future = new Date(Date.now() + 86400000).toISOString();
+  const localTime = new Intl.DateTimeFormat('zh-HK', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  vi.mocked(api.commandCenter.usage).mockResolvedValue(Response.json({
+    claude: { today: claude, last7Days: claude, last5Hours: claude },
+    codex: { today: codex, last7Days: codex, rateLimits: {
+      fiveHour: hasFiveHour ? { usedPercent: 25.5, resetsAt: future, windowMinutes: 300 } : null,
+      weekly: { usedPercent: 13, resetsAt: expired, windowMinutes: 10080 }, observedAt, planType: 'plus',
+    } },
+    gx10: { configured: false },
+  }));
+  render(createElement(UsageTab, { active: true }));
+  await screen.findByText('每週：13%');
+  expect(screen.getByText(hasFiveHour ? '5 小時：25.5%' : '5 小時：未有數據')).toBeTruthy();
+  expect(screen.getAllByText(/已過重置時間，數據可能過時/)).toHaveLength(1);
+  expect(screen.getByText(`重置：${localTime.format(new Date(expired))} · 已過重置時間，數據可能過時`)).toBeTruthy();
+  if (hasFiveHour) expect(screen.getByText(`重置：${localTime.format(new Date(future))}`)).toBeTruthy();
+  expect(screen.getByText(`資料時間：${localTime.format(new Date(observedAt))}（最近一次 Codex 回應）`)).toBeTruthy();
+  expect(screen.getAllByText('12,345')).toHaveLength(3);
+  expect(screen.getAllByText('70')).toHaveLength(2);
 });
 
 test('inactive reads are skipped and late responses are ignored', async () => {

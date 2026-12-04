@@ -77,11 +77,87 @@ for (const { name, files, countedUnits } of [
     const { codex } = await createUsageService({ home, now: () => now, healthUrl: '' }).getUsage();
     const expected = { input: 10 * countedUnits, cachedInput: 4 * countedUnits,
       output: 2 * countedUnits, reasoningOutput: countedUnits, total: 12 * countedUnits };
-    assert.deepEqual(codex, { today: expected, last7Days: expected });
+    assert.deepEqual(codex, { today: expected, last7Days: expected, rateLimits: null });
   });
 }
 
 test('missing local logs yield zero aggregates', async () => {
   const service = createUsageService({ home: path.join(os.tmpdir(), 'nonexistent-usage-test-home'), healthUrl: '' });
   assert.equal((await service.getUsage()).codex.today.total, 0);
+  assert.equal((await service.getUsage()).codex.rateLimits, null);
+});
+
+test('Codex newest quota event wins across files, ignoring nulls and token deduplication', async (context) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), 'usage-limits-test-'));
+  context.after(() => rm(home, { recursive: true, force: true }));
+  const now = Date.parse('2026-12-04T12:00:00Z');
+  const dir = path.join(home, '.codex/sessions/nested');
+  await mkdir(dir, { recursive: true });
+  const event = (offset: number, rateLimits?: unknown) => ({
+    timestamp: new Date(now + offset).toISOString(), type: 'event_msg',
+    payload: { type: 'token_count', rate_limits: rateLimits, info: {
+      total_token_usage: { total_tokens: 100 }, last_token_usage: { total_tokens: 10 },
+    } },
+  });
+  const weekly = { primary: { used_percent: 13, window_minutes: 10080, resets_at: 1796888304 }, secondary: null,
+    plan_type: 'plus', credits: { balance: 'SECRET-BALANCE' }, limit_id: 'codex', extra: 'PRIVATE' };
+  const older = { primary: { used_percent: 90, window_minutes: 300, resets_at: 1796888304 } };
+  for (const [file, entries] of [
+    ['a.jsonl', [event(-3000, older), event(-1000, weekly), event(0, null), event(0)]],
+    ['b.jsonl', [event(-2000, older), { ...event(0, older), type: 'other' }, { ...event(0, older), timestamp: 'invalid' }]],
+  ] as const) {
+    await writeFile(path.join(dir, file), entries.map((entry) => JSON.stringify(entry)).join('\n'));
+  }
+  const { codex } = await createUsageService({ home, now: () => now, healthUrl: '' }).getUsage();
+  assert.deepEqual(codex.rateLimits, {
+    fiveHour: null, weekly: { usedPercent: 13, windowMinutes: 10080, resetsAt: '2026-12-10T07:38:24.000Z' },
+    observedAt: new Date(now - 1000).toISOString(), planType: 'plus',
+  });
+  assert.ok(!JSON.stringify(codex).includes('credits'));
+  assert.ok(!JSON.stringify(codex).includes('SECRET'));
+  assert.ok(!JSON.stringify(codex).includes('PRIVATE'));
+});
+
+for (const [name, primary, secondary, expected] of [
+  ['both windows with clamped percentages',
+    { used_percent: 120, window_minutes: 10080, resets_at: 1 },
+    { used_percent: -5, window_minutes: 300, resets_at: 2 },
+    { fiveHour: { usedPercent: 0, windowMinutes: 300, resetsAt: '1970-01-01T00:00:02.000Z' },
+      weekly: { usedPercent: 100, windowMinutes: 10080, resetsAt: '1970-01-01T00:00:01.000Z' } }],
+  ['invalid numbers', { used_percent: '13', window_minutes: 300, resets_at: 1 },
+    { used_percent: 13, window_minutes: 10080, resets_at: 1e100 }, { fiveHour: null, weekly: null }],
+  ['nonfinite numbers', { used_percent: Infinity, window_minutes: 300, resets_at: 1 },
+    { used_percent: 13, window_minutes: 10080, resets_at: Infinity }, { fiveHour: null, weekly: null }],
+  ['unknown durations', { used_percent: 13, window_minutes: 60, resets_at: 1 }, null, { fiveHour: null, weekly: null }],
+] as const) {
+  test(`Codex ${name}, with a 3-day-old observation and no token info`, async (context) => {
+    const home = await mkdtemp(path.join(os.tmpdir(), 'usage-limits-test-'));
+    context.after(() => rm(home, { recursive: true, force: true }));
+    const dir = path.join(home, '.codex/sessions');
+    await mkdir(dir, { recursive: true });
+    const observedAt = '2026-12-01T12:00:00.000Z';
+    const file = path.join(dir, 'old.jsonl');
+    // JSON numeric overflow parses as Infinity, unlike JSON.stringify(Infinity), which emits null.
+    const line = JSON.stringify({ timestamp: observedAt, type: 'event_msg', payload: {
+      type: 'token_count', rate_limits: { primary, secondary, plan_type: 123 },
+    } }, (_key, value) => value === Infinity ? 'OVERFLOW' : value).replaceAll('"OVERFLOW"', '1e400');
+    await writeFile(file, line);
+    await utimes(file, new Date(observedAt), new Date(observedAt));
+    const { codex } = await createUsageService({ home, now: () => Date.parse('2026-12-04T12:00:00Z'), healthUrl: '' }).getUsage();
+    assert.deepEqual(codex.rateLimits, { ...expected, observedAt });
+    assert.equal(codex.last7Days.total, 0);
+  });
+}
+
+test('Codex quota observations older than 7 days are ignored', async (context) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), 'usage-limits-test-'));
+  context.after(() => rm(home, { recursive: true, force: true }));
+  const dir = path.join(home, '.codex/sessions');
+  await mkdir(dir, { recursive: true });
+  const file = path.join(dir, 'stale.jsonl');
+  // Recent mtime but an 8-day-old event: the event timestamp alone must exclude it.
+  await writeFile(file, JSON.stringify({ timestamp: '2026-11-26T12:00:00.000Z', type: 'event_msg', payload: {
+    type: 'token_count', rate_limits: { primary: { used_percent: 50, window_minutes: 10080, resets_at: 1 } } } }));
+  const { codex } = await createUsageService({ home, now: () => Date.parse('2026-12-04T12:00:00Z'), healthUrl: '' }).getUsage();
+  assert.equal(codex.rateLimits, null);
 });
