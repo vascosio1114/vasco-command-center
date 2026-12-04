@@ -273,3 +273,53 @@ after verification; real sessions, settings and credentials were preserved.
 Port 3119 was stopped, and the regular port 3001 service uses the new build with
 the same loopback binding, configuration directory and operator-provided GX10
 environment setting. Refresh an already-open page to load the new frontend.
+## Phase 3: usage and scheduled tasks
+
+Follow-up: synthetic Codex fixtures cover repeated totals, increasing totals,
+mid-session resets and per-file dedupe isolation. The floating status toggle is
+hidden while the wide docked panel is open; desktop focus return and mobile
+close-button/Escape reopening are covered by regression tests. Typecheck and lint
+passed (existing unrelated lint warnings); command-center tests passed: 22 backend
+tests via the compiled Node runner and 11 client tests with the native config
+loader. The exact requested tsx/Vitest commands still hit the environment
+limitations documented below.
+Full client verification also passed: 177 files / 1,318 tests using the documented
+Node option and native config loader. Client and server build stages passed with
+the existing build warnings; `git diff --check` passed.
+
+Added accessible service/usage/schedules tabs with fetches limited to the visible
+tab. Usage returns local Claude/Codex aggregates only, with a one-minute cache;
+GX10 counters are cumulative since startup and use a separate shared 30-second
+cache. Gemini/Grok show no data. Subscription limits are not inferred.
+Schedules read `~/vasco-os/schedules.md` (or `VASCO_OS_DIR`) and report metadata
+only, with traversal/junction checks and the existing safe YAML parser.
+
+Added files:
+- `server/modules/command-center/{usage,metrics,schedules}.service.ts`
+- `server/modules/command-center/tests/{usage.service,metrics.service,schedules.service,command-center.routes}.test.ts`
+- `src/modules/command-center/{UsageTab,SchedulesTab}.tsx`
+- `src/modules/command-center/hooks/useCommandCenterData.ts`
+- `src/modules/command-center/tests/data-tabs.test.tsx`
+
+Modified files:
+- `server/modules/command-center/command-center.routes.ts`: GET-only endpoints in the existing authenticated router.
+- `server/modules/command-center/health.service.ts` and `server/shared/{utils,index}.ts`: reuse unchanged endpoint validation and expose the existing safe front-matter reader.
+- `src/modules/command-center/{CommandCenterStatusPanel.tsx,theme.css}`: keyboard tabs and narrow-panel lists.
+- `src/shared/{api,types}.ts`: endpoints and sanitized transport types.
+- `FORK_NOTES.md`: this verification record.
+
+Verification on 2026-12-04:
+- Typecheck passed; lint passed with existing unrelated warnings and none in the command-center files.
+- Backend command-center suite: 18 tests passed using the compiled Node tests.
+- Focused client suite: 9 tests passed; full client suite: 177 files / 1,316 tests passed.
+- Client and server builds passed; existing CSS, Browserslist and large-chunk warnings remain.
+- `git diff --check` passed. Fixtures are synthetic; local logs were inspected read-only for field structure only.
+
+Environment deviations: the default Vite config bundler cannot scan a parent
+directory in the Windows sandbox, so tests/client build used `--configLoader native`.
+The full client suite also needed process-local `NODE_OPTIONS=--no-experimental-webstorage`
+for Node 26/jsdom compatibility. The `tsx` runner hit `uv_os_get_passwd` ENOMEM;
+backend tests therefore ran with `node --test` against the normal server build.
+The combined build command was verified as its client and server stages separately.
+No dependencies, auth/security/permission implementation, AGPL notices or Open
+Source links changed. No commit, push or merge; the backup folder was untouched.

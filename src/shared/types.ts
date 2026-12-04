@@ -2036,3 +2036,25 @@ export type CommandCenterHealthStatus = {
   state: 'online' | 'offline' | 'unknown';
   checkedAt: string | null;
 };
+//----------------- COMMAND CENTER USAGE AND SCHEDULES ------------
+/** Aggregate Claude counters only; local transcripts are never sent to the browser. */
+export type CommandCenterClaudeTotals = { input: number; output: number; cacheCreation: number; cacheRead: number };
+/** Codex event totals; cached input and reasoning output are subsets, not extra tokens. */
+export type CommandCenterCodexTotals = { input: number; cachedInput: number; output: number; reasoningOutput: number; total: number };
+/** Sanitized usage response with local rolling windows and cumulative GX10 counters. */
+export type CommandCenterUsage = {
+  claude: { today: CommandCenterClaudeTotals; last7Days: CommandCenterClaudeTotals; last5Hours: CommandCenterClaudeTotals };
+  codex: { today: CommandCenterCodexTotals; last7Days: CommandCenterCodexTotals };
+  gx10: { configured: boolean; state: 'unknown' | 'available' | 'unavailable'; prompt: number; generation: number };
+  gemini: { state: 'no-data' };
+  grok: { state: 'no-data' };
+};
+/** Read-only schedule table metadata and latest report state; never includes report contents. */
+export type CommandCenterSchedules = {
+  configured: boolean;
+  tasks: Array<{
+    task: string; agent: string; frequency: string; outputPath: string; reviewer: string;
+    lastRunAt: string | null; status: string; pendingReview: boolean;
+  }>;
+};
+// ---------------------------
