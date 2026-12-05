@@ -1,0 +1,39 @@
+version: 2
+id: weishanlee-research
+name: Research
+color: '#9b8cb4'
+owners: [role_research_owner]
+timezone: Asia/Hong_Kong
+dashboard:
+  layout: {columns: 4}
+  widgets:
+    - type: metric
+      title: 已讀論文
+      query: papers_read
+      span: 1
+    - type: table
+      title: 新論文
+      query: new_papers
+      span: 3
+      columns:
+        - {key: title, label: 論文}
+        - {key: detail, label: 摘要}
+today:
+  widgets:
+    - type: mini-list
+      title: 新論文
+      query: new_papers
+      columns: [title, detail]
+      limit: 5
+      link: {view: dashboard}
+queries:
+  papers_read: |
+    SELECT value FROM scoped_metric_points
+    WHERE metric = 'papers_read'
+    ORDER BY occurred_at DESC LIMIT 1
+  new_papers: |
+    SELECT json_extract(payload_json, '$.title') AS title,
+           json_extract(payload_json, '$.summary') AS detail
+    FROM scoped_current_feed
+    WHERE feed_id = 'new_papers' AND expires_at > :now_ms
+    ORDER BY observed_at DESC LIMIT 20

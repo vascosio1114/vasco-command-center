@@ -1,0 +1,35 @@
+version: 1
+id: weekly-health-check
+name: 每週工作區健康檢查
+description: 檢查設定完整性、備份新鮮度、待審批事項及失敗工作；只產生摘要供人手覆核，不執行修復。此階段沒有執行器。
+enabled: true
+owner: role_operator
+trigger:
+  type: cron
+  cron: '0 9 * * 1'
+timezone: Asia/Hong_Kong
+ai:
+  agent: health_reviewer
+  model: review_model
+steps:
+  - id: inspect
+    type: transform
+    inputs:
+      operation: inspect_workspace_health
+      checks: [configuration, backup_freshness, pending_approvals, failed_runs]
+    outputs: {findings: array}
+  - id: summarize
+    type: ai
+    inputs:
+      findings: '{{steps.inspect.findings}}'
+    outputs: {summary: string}
+approval:
+  required: true
+  approvers: [role_reviewer]
+limits:
+  currency: USD
+  max_cost_per_run_minor: 100
+  max_cost_per_day_minor: 100
+  max_runs_per_day: 1
+  timeout_seconds: 300
+  retries: 0
