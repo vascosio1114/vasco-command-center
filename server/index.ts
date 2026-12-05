@@ -21,6 +21,8 @@ import { chatRunRegistry, createWebSocketServer } from '@/modules/websocket/inde
 import { getConnectableHost } from '../shared/networkHosts.js';
 
 import { createGitModule } from './modules/git/index.js';
+import { createOpsRouter, createOpsService } from './modules/ops/index.js';
+import { getProjectsWithSessions } from './modules/projects/index.js';
 import {
     authenticateToken,
     authenticateWebSocket,
@@ -162,6 +164,7 @@ app.get('/health', (req, res) => {
 
 // Optional API key validation (if configured)
 app.use('/api', validateApiKey);
+app.use('/api/ops', authenticateToken, parseAuthenticatedBody, createOpsRouter(createOpsService(() => getProjectsWithSessions({ skipSynchronization: true, sessionsLimit: 0 }))));
 
 // Authentication routes (public)
 app.use('/api/auth', parsePublicBody, authRoutes);

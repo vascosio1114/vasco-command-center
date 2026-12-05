@@ -1,0 +1,44 @@
+version: 2
+id: vasco-os
+name: Vasco OS
+color: '#718c76'
+description: 工作區健康與例行檢查
+owners: [role_operator]
+timezone: Asia/Hong_Kong
+automations:
+  - automations/weekly-health-check.yaml
+dashboard:
+  layout: {columns: 4}
+  new_window: true
+  widgets:
+    - type: metric
+      title: 工作區健康
+      query: health
+      format: text
+      span: 2
+    - type: table
+      title: 最近檢查
+      query: checks
+      columns:
+        - {key: title, label: 檢查}
+        - {key: detail, label: 結果}
+      span: 2
+today:
+  widgets:
+    - type: metric
+      title: 工作區健康
+      query: health
+      format: text
+      link: {view: dashboard}
+queries:
+  health: |
+    SELECT json_extract(payload_json, '$.status') AS value
+    FROM scoped_current_feed
+    WHERE feed_id = 'workspace_health' AND expires_at > :now_ms
+    ORDER BY observed_at DESC LIMIT 1
+  checks: |
+    SELECT json_extract(payload_json, '$.title') AS title,
+           json_extract(payload_json, '$.summary') AS detail
+    FROM scoped_current_feed
+    WHERE feed_id = 'health_checks' AND expires_at > :now_ms
+    ORDER BY observed_at DESC LIMIT 20

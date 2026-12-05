@@ -2073,3 +2073,16 @@ export type CommandCenterSchedules = {
   }>;
 };
 // ---------------------------
+
+//----------------- OPS WORKSPACE ------------
+/** Declarative widget metadata returned by the ops configuration service. */
+export type OpsWidget = {
+  type: string; title: string; query?: string; sql?: string; format?: string; span?: number; limit?: number;
+  columns?: Array<string | {key:string;label:string;format?:string}>; link?: {view:'dashboard'};
+};
+/** Safe query response; errors contain a trace id, never raw SQL errors. */
+export type OpsWidgetResult = {widget:OpsWidget;rows?:Record<string,unknown>[];error?:string;unsupported?:boolean};
+/** Read-only automation summary; scheduling does not imply execution. */
+export type OpsAutomation = {id:string;name:string;description?:string;status:string;error?:string;nextRun:number|null;last:{id:string;status:string;created_at:number;started_at:number|null;ended_at:number|null;summary?:string}|null};
+/** Registered project metadata joined to the existing CloudCLI project id. */
+export type OpsProject = {id:string;cloudId:string;name:string;color:string;sort_order:number;running:number;failed:number;pending:number;activeToday:boolean;timezone?:string;error?:string;config: null|{dashboard?:{new_window?:boolean;layout?:{columns?:number}}};automations:OpsAutomation[];usage:null|{tokens:number;cost:number}};

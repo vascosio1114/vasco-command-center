@@ -1,7 +1,9 @@
 import { memo } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 
+import { OpsWorkspace } from '@/modules/ops';
+import { useProjectSidebarState } from '@/modules/project-workspace/context/ProjectsStateContext';
 import { CommandCenterStatusPanel } from '@/modules/command-center';
-
 import ProjectEffects from '@/modules/project-workspace/controllers/ProjectEffects';
 import type { ProjectWorkspaceShellProps } from '@/shared/types';
 import ProjectCommandPalette from '@/modules/project-workspace/ProjectCommandPalette';
@@ -16,11 +18,17 @@ function ProjectWorkspaceShell({
   sendMessage,
   navigate,
 }: ProjectWorkspaceShellProps) {
+  const location = useLocation();
+  const { sidebarSharedProps } = useProjectSidebarState();
+  const opsMode = location.pathname.startsWith('/ops');
+  if (opsMode) return <div className="vasco-workspace fixed inset-0"><ProjectEffects navigate={navigate}/><OpsWorkspace cloudProjects={sidebarSharedProps.projects} onSession={(session,project)=>{sidebarSharedProps.onProjectSelect(project);sidebarSharedProps.onSessionSelect({...session,__projectId:project.projectId});}} onLoadMore={sidebarSharedProps.onLoadMoreSessions}/></div>;
   return (
     <div
-      className="vasco-workspace fixed inset-0 flex bg-background"
+      className="vasco-workspace fixed inset-0 flex flex-col bg-background"
       style={{ bottom: 'var(--keyboard-height, 0px)' }}
     >
+      <nav className="ops-mode-bar" aria-label="工作模式"><span aria-current="page">對話</span> ↔ <Link to="/ops">營運</Link></nav>
+      <div className="flex min-h-0 flex-1">
       <ProjectEffects navigate={navigate} />
       <ProjectSidebarRegion isMobile={isMobile} />
 
@@ -37,6 +45,7 @@ function ProjectWorkspaceShell({
       <ProjectCommandPalette />
       {/* Last flex child on purpose: when pinned it docks to the right of the main region. */}
       <ProjectQuickSettingsRegion />
+      </div>
     </div>
   );
 }
