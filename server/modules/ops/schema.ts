@@ -1,3 +1,23 @@
+/** Used by the ops store for its transactional v1-to-v2 migration. */
+export const OPS_DISPATCH_SCHEMA = `
+CREATE TABLE dispatches (
+  id TEXT PRIMARY KEY CHECK(length(id) BETWEEN 8 AND 64),
+  worker TEXT NOT NULL, agent TEXT NOT NULL, category TEXT NOT NULL, host TEXT NOT NULL, repo TEXT,
+  started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL CHECK(ended_at>=started_at),
+  duration_ms INTEGER NOT NULL CHECK(duration_ms>=0),
+  exit_status TEXT NOT NULL CHECK(exit_status IN ('ok','error','quota','timeout')), error_code TEXT,
+  cost_usd_micro INTEGER CHECK(cost_usd_micro IS NULL OR cost_usd_micro>=0),
+  cost_source TEXT NOT NULL CHECK(cost_source IN ('reported','estimated','quota','own_hardware','unknown')),
+  escalated_from TEXT, ticket_sha256 TEXT NOT NULL, is_exam INTEGER NOT NULL CHECK(is_exam IN (0,1)),
+  accepted INTEGER CHECK(accepted IS NULL OR accepted IN (0,1)),
+  review_score INTEGER CHECK(review_score IS NULL OR review_score BETWEEN 1 AND 5),
+  review_note TEXT, reviewed_at INTEGER, ingested_at INTEGER NOT NULL
+);
+CREATE INDEX dispatches_worker_time ON dispatches(worker,started_at DESC);
+CREATE INDEX dispatches_category_time ON dispatches(category,started_at DESC);
+CREATE INDEX dispatches_exam_time ON dispatches(is_exam,started_at DESC);
+`;
+
 /** Used by the ops store for its transactional initial migration. */
 export const OPS_SCHEMA = `
 PRAGMA foreign_keys=ON;

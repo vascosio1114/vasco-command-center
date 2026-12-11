@@ -164,7 +164,9 @@ app.get('/health', (req, res) => {
 
 // Optional API key validation (if configured)
 app.use('/api', validateApiKey);
-app.use('/api/ops', authenticateToken, parseAuthenticatedBody, createOpsRouter(createOpsService(() => getProjectsWithSessions({ skipSynchronization: true, sessionsLimit: 0 }))));
+const opsService = createOpsService(() => getProjectsWithSessions({ skipSynchronization: true, sessionsLimit: 0 }));
+opsService.initialize();
+app.use('/api/ops', authenticateToken, parseAuthenticatedBody, createOpsRouter(opsService));
 
 // Authentication routes (public)
 app.use('/api/auth', parsePublicBody, authRoutes);

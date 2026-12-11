@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import Database from 'better-sqlite3';
 
-import { OPS_SCHEMA } from './schema.js';
+import { OPS_SCHEMA, OPS_DISPATCH_SCHEMA } from './schema.js';
 
 function canonicalTarget(file: string): string {
     if (fs.existsSync(file)) return fs.realpathSync(file);
@@ -36,7 +36,9 @@ export function openOpsStore(file = process.env.VASCO_OPS_DATABASE_PATH || path.
     const version = db.pragma('user_version', { simple: true });
     if (version === 0)
         db.transaction(() => { db.exec(OPS_SCHEMA); db.pragma('user_version = 1'); })();
-    else if (version !== 1) {
+    if (version === 0 || version === 1)
+        db.transaction(() => { db.exec(OPS_DISPATCH_SCHEMA); db.pragma('user_version = 2'); })();
+    else if (version !== 2) {
         db.close();
         throw new Error('Unsupported ops schema version');
     }

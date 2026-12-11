@@ -64,7 +64,7 @@ test('migrations are repeatable and composite foreign keys reject cross-project 
     db.close();
     db = openOpsStore(file);
     t.after(async () => { db.close(); await rm(dir, { recursive: true, force: true }); });
-    assert.equal(db.pragma('user_version', { simple: true }), 1);
+    assert.equal(db.pragma('user_version', { simple: true }), 2);
     for (const id of ['aa', 'bb'])
         db.prepare("INSERT INTO projects(id,name,owners_json,workspace_ref,config_json,created_at,updated_at) VALUES (?,?,'[]','','{}',0,0)").run(id, id);
     db.exec("INSERT INTO automations(project_id,id,name,owner_ref,trigger_type,timezone,config_json,created_at,updated_at) VALUES ('aa','check','Check','role_operator','manual','UTC','{}',0,0)");
