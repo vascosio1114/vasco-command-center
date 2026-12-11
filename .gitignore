@@ -113,6 +113,11 @@ CLAUDE.md
 .mcp.json
 .gemini/
 
+# Dispatch runtime data (Phase 5; lives in ~/.vasco-os/)
+ops.db
+dispatch-ledger.jsonl
+dispatch-out/
+
 # Database files
 *.db
 *.db-wal

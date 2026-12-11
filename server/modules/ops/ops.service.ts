@@ -2,6 +2,7 @@ import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 
 import { openOpsStore } from './store.js';
+import { createDispatchIngestHook } from './dispatch-ingest.service.js';
 import { parseProjectConfig, parseAutomationConfig, readOpsYaml } from './config.service.js';
 import { queryOps, opsQueryRuntimeError, bindOpsQueryParameters } from './query.service.js';
 import { opsDayWindow, nextOpsRun } from './schedule.service.js';
@@ -14,7 +15,9 @@ export function createOpsService(discover: () => Promise<Array<{
     const runtimeError = opsQueryRuntimeError();
     let connection = database;
     const store = () => connection ||= openOpsStore();
+    const ingestDispatches = createDispatchIngestHook(store);
     async function projects() {
+        ingestDispatches();
         const cloud = await discover();
         const db = store();
         const result = [];
@@ -93,6 +96,7 @@ export function createOpsService(discover: () => Promise<Array<{
     async function requireProject(id: string) { const p = (await projects()).find(p => p.id === id); if (!p)
         throw new Error('Project not found'); return p; }
     return {
+        initialize: ingestDispatches,
         projects,
         async reorder(ids: string[]) {
             const current = await projects();
