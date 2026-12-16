@@ -1,0 +1,27 @@
+version: 1
+scripts:
+  health_check:
+    interpreter: python
+    path: scripts/automation/health_check.py
+    sha256: 10c8ef60eb909f0d925060f0a6ba397b16c0f76e822d00059c9075ba69dba095
+    max_timeout_seconds: 600
+    args:
+      days: {type: integer, min: 1, max: 31, required: false}
+      date: {type: date}
+  scout_report:
+    interpreter: python
+    path: scripts/automation/scout_report.py
+    sha256: 80cadc0663e16719c9bb8bf53390e058c3e46103c758ea8f690b5241934c3ef9
+    max_timeout_seconds: 600
+    args:
+      date: {type: date}
+      research: {type: dispatch_output}
+      crosscheck: {type: dispatch_output}
+  exam_run:
+    interpreter: python
+    path: scripts/automation/exam_run.py
+    sha256: a9024b89d61307fc833abce66e0248e430bbc6823ffd46781d5e63e7b30e81a1
+    max_timeout_seconds: 14400
+    args:
+      date: {type: date}
+      dry_run: {type: boolean}

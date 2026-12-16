@@ -1,0 +1,30 @@
+version: 2
+id: weekly-health-check
+name: 每週工作區健康檢查
+description: ops runner 檢查設定、派工、審批同工作區狀態，供 Claude 覆核。
+enabled: true
+owner: role_operator
+timezone: America/Toronto
+trigger:
+  type: cron
+  cron: '0 9 * * 1'
+catch_up: {policy: run_once, max_age_hours: 72}
+limits: {timeout_seconds: 600}
+steps:
+  - id: health
+    type: script
+    script: health_check
+    args: {days: 7, date: '{{run.scheduled_date}}'}
+    timeout_seconds: 600
+    retries: 0
+outputs:
+  feeds:
+    - id: workspace_health
+      schema:
+        type: object
+        properties:
+          status: {type: string, enum: [ok, warn, fail]}
+          title: {type: string}
+          detail: {type: string}
+        required: [status, title, detail]
+      retention_days: 30

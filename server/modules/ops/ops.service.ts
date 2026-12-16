@@ -1,9 +1,10 @@
 import path from 'node:path';
+import { realpath } from 'node:fs/promises';
 import { randomUUID, createHash } from 'node:crypto';
 
 import { openOpsStore } from './store.js';
 import { createDispatchIngestHook } from './dispatch-ingest.service.js';
-import { parseProjectConfig, parseAutomationConfig, readOpsYaml } from './config.service.js';
+import { parseProjectConfig, parseAutomationConfig, parseRoutingProposal, readOpsYaml } from './config.service.js';
 import { queryOps, opsQueryRuntimeError, bindOpsQueryParameters } from './query.service.js';
 import { opsDayWindow, nextOpsRun } from './schedule.service.js';
 /** Used by the router factory and tests; project discovery is injected to avoid auth/runtime side effects. */
@@ -58,12 +59,10 @@ export function createOpsService(discover: () => Promise<Array<{
                     const source = await readOpsYaml(item.fullPath, ref) ?? await readOpsYaml(path.join(path.dirname(db.name), 'projects', id), ref);
                     if (!source)
                         throw new Error('Invalid configuration: automation file missing');
-                    const automation = parseAutomationConfig(source);
-                    if (path.basename(ref, '.yaml') !== automation.id)
-                        throw new Error('Invalid configuration: automation filename');
+                    const automation = parseAutomationConfig(source, path.basename(ref, '.yaml'));
                     const last = db.prepare('SELECT id,status,started_at,ended_at,created_at,output_json FROM runs WHERE project_id=? AND automation_id=? ORDER BY created_at DESC,id DESC LIMIT 1').get(id, automation.id) as any;
                     const next = nextOpsRun(automation.trigger, automation.timezone, now, last?.created_at);
-                    db.prepare(`INSERT INTO automations(project_id,id,name,description,enabled,owner_ref,trigger_type,timezone,config_json,next_run_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(project_id,id) DO UPDATE SET name=excluded.name,description=excluded.description,enabled=excluded.enabled,config_json=excluded.config_json,next_run_at=excluded.next_run_at,updated_at=excluded.updated_at`).run(id, automation.id, automation.name, automation.description || '', automation.enabled ? 1 : 0, automation.owner, automation.trigger.type, automation.timezone, JSON.stringify(automation), automation.enabled ? next : null, now, now);
+                    db.prepare(`INSERT INTO automations(project_id,id,name,description,enabled,owner_ref,trigger_type,timezone,config_json,next_run_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(project_id,id) DO UPDATE SET name=excluded.name,description=excluded.description,enabled=excluded.enabled,owner_ref=excluded.owner_ref,trigger_type=excluded.trigger_type,timezone=excluded.timezone,config_json=excluded.config_json,next_run_at=excluded.next_run_at,updated_at=excluded.updated_at`).run(id, automation.id, automation.name, automation.description || '', automation.enabled ? 1 : 0, automation.owner, automation.trigger.type, automation.timezone, JSON.stringify(automation), automation.enabled ? next : null, now, now);
                     let summary: string | null = null;
                     try {
                         const output = JSON.parse(last?.output_json || 'null');
@@ -95,6 +94,24 @@ export function createOpsService(discover: () => Promise<Array<{
     }
     async function requireProject(id: string) { const p = (await projects()).find(p => p.id === id); if (!p)
         throw new Error('Project not found'); return p; }
+    // Discovery is the same allow-list used by projects(), without its refresh writes.
+    async function approvalProjects() {
+        const visible = new Set((await discover()).map(p => p.projectId));
+        return (store().prepare('SELECT id,name,root_path,workspace_ref FROM projects').all() as Array<{
+            id: string; name: string; root_path: string; workspace_ref: string;
+        }>).filter(p => visible.has(p.workspace_ref));
+    }
+    function snapshot(source: string) {
+        try {
+            const parsed: unknown = JSON.parse(source);
+            const serialized = JSON.stringify(parsed);
+            if (Buffer.byteLength(serialized) <= 4096) return parsed;
+            // Oversized snapshots become a valid JSON string preview, including its JSON overhead.
+            let preview = Buffer.from(serialized).subarray(0, 4090).toString('utf8');
+            while (Buffer.byteLength(JSON.stringify(preview + '…')) > 4096) preview = preview.slice(0, -1);
+            return preview + '…';
+        } catch { return null; }
+    }
     return {
         initialize: ingestDispatches,
         projects,
@@ -149,11 +166,59 @@ export function createOpsService(discover: () => Promise<Array<{
             return { configured: !!config, error: p.error, widgets: results };
         },
         async approvals(id?: string) {
-            const allowed = (await projects()).filter(p => !id || p.id === id);
+            const allowed = (await approvalProjects()).filter(p => !id || p.id === id);
             const db = store();
-            return allowed.flatMap(p => (db.prepare('SELECT id,action,reason,status,amount_minor,currency,requested_at,expires_at FROM approvals WHERE project_id=? ORDER BY requested_at DESC LIMIT 200').all(p.id) as any[]).map(a => ({ ...a, project: p.name, projectId: p.id })));
+            const now = Date.now();
+            return allowed.flatMap(p => (db.prepare(`SELECT a.id,a.action,a.reason,a.status,a.amount_minor,a.currency,a.requested_at,a.expires_at,
+                a.kind,a.ref,a.decided_by,a.note,a.resolved_at,a.action_snapshot_json,
+                CASE WHEN a.kind='step' THEN r.automation_id END automation_id,
+                CASE WHEN a.kind='step' THEN a.ref END step_key
+                FROM approvals a LEFT JOIN runs r ON r.id=a.run_id AND r.project_id=a.project_id
+                WHERE a.project_id=? ORDER BY a.requested_at DESC LIMIT 200`).all(p.id) as any[]).map(a => ({ ...a,
+                    action_snapshot_json: snapshot(a.action_snapshot_json),
+                    effective_status: a.status === 'pending' && a.expires_at <= now ? 'expired' : a.status,
+                    project: p.name, projectId: p.id })));
+        },
+        async decideApproval(id: string, decision: 'approve' | 'reject', username: string, note?: string) {
+            const allowed = await approvalProjects();
+            const db = store();
+            return db.transaction(() => {
+                const row = db.prepare('SELECT project_id FROM approvals WHERE id=?').get(id) as { project_id: string } | undefined;
+                if (!row || !allowed.some(p => p.id === row.project_id)) return { status: 404, body: { error: 'Approval unavailable' } };
+                const now = Date.now();
+                const result = db.prepare(`UPDATE approvals SET status=?,resolved_at=?,decided_by=?,note=?,
+                    decisions_json=json_insert(decisions_json,'$[#]',json_object('by',?,'at',?,'decision',?,'note',?))
+                    WHERE id=? AND status='pending' AND expires_at>?`).run(
+                    decision === 'approve' ? 'approved' : 'rejected', now, username, note ?? null,
+                    username, now, decision, note ?? null, id, now);
+                return result.changes === 1
+                    ? { status: 200, body: db.prepare('SELECT * FROM approvals WHERE id=?').get(id) }
+                    : { status: 409, body: { error: 'Approval already resolved or expired' } };
+            }).immediate();
+        },
+        async unappliedRoutingProposals() {
+            const project = (await approvalProjects()).find(p => p.id === 'vasco-os');
+            if (!project) return [];
+            const rows = store().prepare(`SELECT id,ref,action,reason,decided_by,resolved_at FROM approvals
+                WHERE project_id=? AND kind='routing_proposal' AND status='approved' ORDER BY resolved_at DESC`).all(project.id) as Array<{
+                    id: string; ref: string; action: string; reason: string; decided_by: string | null; resolved_at: number | null;
+                }>;
+            const result = [];
+            for (const row of rows) {
+                if (!/^routing-proposals\/[^/\\:]+\.yaml$/.test(row.ref) || /\.dpapi|^routing-proposals\/\.env/i.test(row.ref)) continue;
+                try {
+                    const root = await realpath(project.root_path);
+                    const directory = path.join(root, 'routing-proposals');
+                    const file = await realpath(path.join(root, row.ref));
+                    const relative = path.relative(directory, file);
+                    if (path.isAbsolute(relative) || relative.startsWith('..') || /\.dpapi|(^|[\\/])\.env/i.test(relative)) continue;
+                    const source = await readOpsYaml(root, row.ref);
+                    if (source && parseRoutingProposal(source).status === 'pending') result.push(row);
+                } catch { /* Missing, unsafe or invalid proposals are not actionable. */ }
+            }
+            return result;
         },
         async runs(id: string, automation: string) { await requireProject(id); return store().prepare('SELECT id,status,started_at,ended_at,created_at FROM runs WHERE project_id=? AND automation_id=? ORDER BY created_at DESC LIMIT 200').all(id, automation); },
-        async run(id: string, run: string) { await requireProject(id); const db = store(); return { steps: db.prepare('SELECT step_key,position,attempt,type,status,started_at,ended_at FROM run_steps WHERE project_id=? AND run_id=? ORDER BY position,attempt').all(id, run), logs: db.prepare('SELECT sequence,level,message,occurred_at FROM run_logs WHERE project_id=? AND run_id=? ORDER BY sequence LIMIT 200').all(id, run) }; },
+        async run(id: string, run: string) { await requireProject(id); const db = store(); return { ...(db.prepare('SELECT error_code FROM runs WHERE project_id=? AND id=?').get(id, run) as { error_code: string | null } | undefined), steps: db.prepare('SELECT step_key,position,attempt,type,status,started_at,ended_at,exit_code,error_code,dispatch_id FROM run_steps WHERE project_id=? AND run_id=? ORDER BY position,attempt').all(id, run), logs: db.prepare('SELECT sequence,level,message,occurred_at FROM run_logs WHERE project_id=? AND run_id=? ORDER BY sequence LIMIT 200').all(id, run) }; },
     };
 }

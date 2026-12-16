@@ -2,6 +2,8 @@ import { open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 import { parseDocument, visit, isAlias } from 'yaml';
+
+import { validateOpsCron } from './schedule.service.js';
 type Rule = (value: any, field: string) => void;
 const fail = (field: string): never => { throw new Error(`Invalid configuration: ${field}`); };
 const text: Rule = (v, f) => { if (typeof v !== 'string' || !v.length || v.length > 16384)
@@ -71,7 +73,7 @@ const project = object({ version: choice(2), id: slug, name: title, color: (v, f
             fail(f);
     } },
     wall: object({ include: boolean, tiles: list(object({ title, query: text, field: text, format, reduce: choice('first', 'last', 'sum') }, ['title', 'query', 'field', 'format']), 0, 4) }),
-    approvals: object({ required: boolean, approvers: list(role, 1), mode: choice('any', 'all'), expiry_seconds: integer(60, 86400), amount_thresholds: list(amount) }),
+    approvals: object({ required: boolean, approvers: list(role, 1), mode: choice('any', 'all'), expiry_seconds: integer(60, 604800), amount_thresholds: list(amount) }),
     files: object({ enabled: boolean, roots: list(relative), exclude: list(text) }),
 }, ['version', 'id', 'name', 'owners']);
 function safeYaml(source: string): Record<string, any> {
@@ -86,6 +88,10 @@ function safeYaml(source: string): Record<string, any> {
     if (!result || typeof result !== 'object' || Array.isArray(result))
         fail('document');
     return result;
+}
+/** Used by ops approval display; proposals share the configuration YAML safety rules. */
+export function parseRoutingProposal(source: string) {
+    return safeYaml(source);
 }
 /** Used by the config loader and tests to validate the v2 contract plus v3 today widgets. */
 export function parseProjectConfig(source: string) {
@@ -186,9 +192,76 @@ const automation = object({ version: choice(1), id: slug, name: title, descripti
     notifications: list(object({ on: list(choice('failed', 'approval_pending', 'completed'), 1), channel: choice('in_app', 'webhook'), destination_ref: text }, ['on', 'channel', 'destination_ref'])),
     wall: object({ visible: boolean, label: title, show_feed: boolean }),
 }, ['version', 'id', 'name', 'owner', 'trigger', 'timezone', 'ai', 'steps', 'limits']);
-/** Used by ops automation display and tests; validation never executes declared steps. */
-export function parseAutomationConfig(source: string) {
+const identifier: Rule = (v, f) => { text(v, f); if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(v)) fail(f); };
+const stepApproval = object({
+    action: (v, f) => { text(v, f); if (v.length > 200) fail(f); }, reason: text,
+    amount_minor: integer(0), currency: choice('HKD', 'USD'), expiry_seconds: integer(60, 86400),
+}, ['action', 'reason', 'amount_minor', 'currency']);
+const stepCommon = { id: slug, timeout_seconds: integer(1, 86400), retries: integer(0, 5),
+    backoff_seconds: integer(1), requires_approval: stepApproval };
+const runnerStep: Rule = (v, f) => {
+    data(v, f);
+    if (v.type === 'script')
+        object({ ...stepCommon, type: choice('script'), script: identifier, args: (args, field) => {
+            data(args, field);
+            for (const [key, value] of Object.entries(args)) {
+                identifier(key, field);
+                if (typeof value === 'string') { if (value.length > 16384) fail(field); }
+                else if (typeof value !== 'boolean') integer(Number.MIN_SAFE_INTEGER)(value, field);
+            }
+        } }, ['id', 'type', 'script', 'timeout_seconds', 'retries'])(v, f);
+    else if (v.type === 'dispatch')
+        object({ ...stepCommon, type: choice('dispatch'), worker: (worker, field) => {
+            identifier(worker, field); if (worker === 'agy_claude') fail(field);
+        }, category: identifier, effort: text, exam: boolean, ticket: text },
+        ['id', 'type', 'worker', 'category', 'ticket', 'timeout_seconds', 'retries'])(v, f);
+    else fail(`${f}.type`);
+};
+const automationV2 = object({
+    version: choice(2), id: slug, name: title, description: text, enabled: boolean, owner: role, timezone,
+    trigger: object({ type: choice('cron', 'manual'), cron: text, day_match: choice('any', 'all') }, ['type']),
+    catch_up: object({ policy: choice('run_once', 'skip'), max_age_hours: integer(1, 720) }, ['policy', 'max_age_hours']),
+    limits: object({ timeout_seconds: integer(1, 86400) }, ['timeout_seconds']),
+    steps: list(runnerStep, 1, 20),
+    outputs: object({ feeds: list(object({ id: identifier, schema: feedSchema, retention_days: integer(1, 3650) }, ['id', 'schema'])) }),
+}, ['version', 'id', 'name', 'enabled', 'owner', 'trigger', 'limits', 'steps']);
+
+function parseRunnerConfig(config: Record<string, any>) {
+    automationV2(config, 'automation');
+    config.timezone ??= 'America/Toronto';
+    if (config.trigger.type === 'cron') {
+        if (!config.catch_up) fail('catch_up required');
+        if (!config.trigger.cron) fail('trigger.cron required');
+        config.trigger.day_match ??= 'any';
+        validateOpsCron(config.trigger.cron);
+    }
+    else if (config.trigger.cron !== undefined || config.trigger.day_match !== undefined) fail('trigger union');
+    const prior = new Set<string>();
+    for (const step of config.steps) {
+        if (prior.has(step.id)) fail('duplicate step id');
+        const values = step.type === 'script' ? Object.values(step.args || {}) : [step.ticket];
+        for (const value of values) {
+            if (typeof value !== 'string') continue;
+            const remainder = value.replace(/\{\{([^{}]+)\}\}/g, (_match, reference: string) => {
+                const ref = reference.trim();
+                const parts = ref.split('.');
+                if (ref !== 'run.scheduled_date' && (parts.length !== 3 || parts[0] !== 'steps' || !prior.has(parts[1]) || !/^[a-zA-Z_][\w]*$/.test(parts[2])))
+                    fail('step reference');
+                return '';
+            });
+            if (remainder.includes('{{') || remainder.includes('}}')) fail('step reference');
+        }
+        prior.add(step.id);
+        step.backoff_seconds ??= 60;
+        if (step.requires_approval) step.requires_approval.expiry_seconds ??= 86400;
+    }
+    return config;
+}
+/** Used by ops automation display and tests; v1 remains display-only, v2 gets runner validation. */
+export function parseAutomationConfig(source: string, basename?: string) {
     const config = safeYaml(source);
+    if (basename !== undefined && config.id !== basename.replace(/\.yaml$/, '')) fail('automation filename');
+    if (config.version === 2) return parseRunnerConfig(config);
     automation(config, 'automation');
     const trigger = config.trigger;
     const field: Record<string, string> = { cron: 'cron', interval: 'interval_seconds', event: 'event' };

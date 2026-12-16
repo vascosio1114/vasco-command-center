@@ -6,7 +6,7 @@ import { OpsBadges, ProjectTree } from '@/modules/ops/ProjectTree';
 import { WidgetCard } from '@/modules/ops/Widgets';
 import { Today } from '@/modules/ops/Today';
 import type { OpsProject } from '@/shared/types';
-vi.mock('@/shared/api', () => ({ opsApi: { widgets: async () => ({ configured: true, widgets: [] }) } }));
+vi.mock('@/shared/api', () => ({ opsApi: { unappliedRoutingProposals: async () => [], widgets: async () => ({ configured: true, widgets: [] }) } }));
 afterEach(cleanup);
 const project = (id: string, extra: Partial<OpsProject> = {}): OpsProject => ({ id, cloudId: id, name: id, color: '#718c76', sort_order: 0, running: 0, failed: 0, pending: 0, activeToday: false, config: null, automations: [], usage: null, ...extra });
 describe('ops workspace', () => {
