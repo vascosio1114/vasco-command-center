@@ -41,6 +41,27 @@ export function createOpsRouter(service: ReturnType<typeof createOpsService>) {
     catch {
         res.status(503).json({ error: 'Approvals unavailable' });
     } });
+    router.post('/approvals/:id/decision', async (req, res) => {
+        const username = (req as typeof req & { user?: { username?: unknown } }).user?.username;
+        if (typeof username !== 'string' || !username.trim()) {
+            res.status(401).json({ error: 'Authenticated username required' }); return;
+        }
+        const body = req.body;
+        if (!body || typeof body !== 'object' || Array.isArray(body)
+            || Object.keys(body).some(key => !['decision', 'note'].includes(key))
+            || !['approve', 'reject'].includes(body.decision)
+            || (Object.hasOwn(body, 'note') && (typeof body.note !== 'string' || body.note.length > 500))) {
+            res.status(400).json({ error: 'Invalid approval decision' }); return;
+        }
+        try {
+            const result = await service.decideApproval(req.params.id, body.decision, username, body.note);
+            res.status(result.status).json(result.body);
+        } catch { res.status(503).json({ error: 'Approval decision unavailable' }); }
+    });
+    router.get('/routing-proposals/unapplied', async (_req, res) => {
+        try { res.json(await service.unappliedRoutingProposals()); }
+        catch { res.status(503).json({ error: 'Routing proposals unavailable' }); }
+    });
     router.get('/projects/:id/automations/:automation/runs', async (req, res) => { try {
         res.json(await service.runs(req.params.id, req.params.automation));
     }

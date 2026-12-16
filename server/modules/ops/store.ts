@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import Database from 'better-sqlite3';
 
-import { OPS_SCHEMA, OPS_DISPATCH_SCHEMA } from './schema.js';
+import { OPS_SCHEMA, OPS_DISPATCH_SCHEMA, OPS_RUNNER_SCHEMA, OPS_RUNNER_STATE_SCHEMA } from './schema.js';
 
 function canonicalTarget(file: string): string {
     if (fs.existsSync(file)) return fs.realpathSync(file);
@@ -31,16 +31,34 @@ export function openOpsStore(file = process.env.VASCO_OPS_DATABASE_PATH || path.
         throw new Error('Ops database must be separate from auth');
     fs.mkdirSync(path.dirname(resolved), { recursive: true });
     const db = new Database(resolved);
-    db.pragma('foreign_keys = ON');
-    db.pragma('journal_mode = WAL');
-    const version = db.pragma('user_version', { simple: true });
-    if (version === 0)
-        db.transaction(() => { db.exec(OPS_SCHEMA); db.pragma('user_version = 1'); })();
-    if (version === 0 || version === 1)
-        db.transaction(() => { db.exec(OPS_DISPATCH_SCHEMA); db.pragma('user_version = 2'); })();
-    else if (version !== 2) {
-        db.close();
-        throw new Error('Unsupported ops schema version');
+    try {
+        db.pragma('busy_timeout = 5000');
+        db.pragma('journal_mode = WAL');
+        // Enforcement must be disabled outside the transaction while parent tables are rebuilt.
+        db.pragma('foreign_keys = OFF');
+        db.transaction(() => {
+            const version = Number(db.pragma('user_version', { simple: true }));
+            if (![0, 1, 2, 3].includes(version)) throw new Error('Unsupported ops schema version');
+            if (version === 0) db.exec(OPS_SCHEMA);
+            if (version < 2) db.exec(OPS_DISPATCH_SCHEMA);
+            if (version < 3) {
+                db.exec(OPS_RUNNER_SCHEMA);
+                for (const table of ['runs', 'run_steps', 'approvals']) {
+                    const columns = (db.pragma('table_info(' + table + ')') as Array<{ name: string }>).map(c => c.name).join(',');
+                    const indexes = db.prepare("SELECT sql FROM sqlite_schema WHERE type='index' AND tbl_name=? AND sql IS NOT NULL").all(table) as Array<{ sql: string }>;
+                    db.exec('INSERT INTO ' + table + '_v3 (' + columns + ') SELECT ' + columns + ' FROM ' + table + '; DROP TABLE ' + table + '; ALTER TABLE ' + table + '_v3 RENAME TO ' + table + ';');
+                    for (const index of indexes) db.exec(index.sql);
+                }
+                db.exec(OPS_RUNNER_STATE_SCHEMA);
+                if ((db.pragma('foreign_key_check') as unknown[]).length) throw new Error('Ops migration foreign key check failed');
+                db.pragma('user_version = 3');
+            }
+        }).immediate();
+        db.pragma('foreign_keys = ON');
+        return db;
     }
-    return db;
+    catch (error) {
+        db.close();
+        throw error;
+    }
 }

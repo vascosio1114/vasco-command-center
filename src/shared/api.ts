@@ -734,6 +734,18 @@ export function synthesizeVoice(text: string, signal: AbortSignal): Promise<Resp
 
 /** Ops module transport. All calls use the existing authenticated request helper. */
 export const opsApi = {
+  async decideApproval(id: string, decision: 'approve' | 'reject', note?: string) {
+    const response = await authenticatedFetch(`/api/ops/approvals/${encodeURIComponent(id)}/decision`, {
+      method: 'POST', body: JSON.stringify({ decision, ...(note === undefined ? {} : { note }) }),
+    });
+    if (!response.ok) throw Object.assign(new Error('未能儲存審批決定'), { status: response.status });
+    return response.json();
+  },
+  async unappliedRoutingProposals() {
+    const response = await authenticatedFetch('/api/ops/routing-proposals/unapplied');
+    if (!response.ok) throw new Error('未能載入改路由申請');
+    return response.json();
+  },
   async projects() { const r=await authenticatedFetch('/api/ops/projects'); if(!r.ok) throw new Error('未能載入營運資料'); return r.json(); },
   async reorder(ids:string[]) { const r=await authenticatedFetch('/api/ops/projects/order',{method:'PUT',body:JSON.stringify({ids})}); if(!r.ok) throw new Error('未能儲存次序'); },
   async widgets(id:string,view:string) { const r=await authenticatedFetch(`/api/ops/projects/${encodeURIComponent(id)}/widgets/${view}`); if(!r.ok) throw new Error('未能載入組件'); return r.json(); },

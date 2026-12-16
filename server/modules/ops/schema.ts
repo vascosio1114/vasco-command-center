@@ -191,3 +191,46 @@ CREATE INDEX usage_run ON usage_events(project_id,run_id);
 CREATE INDEX usage_agent_time ON usage_events(project_id,agent_id,occurred_at);
 CREATE INDEX metrics_retention ON metric_points(project_id,occurred_at);
 `;
+
+// Preserve the frozen legacy definitions while rebuilding only the changed tables.
+const runnerTables = ['runs', 'run_steps', 'approvals'].map(name => {
+    let ddl = OPS_SCHEMA.slice(OPS_SCHEMA.indexOf(`CREATE TABLE ${name} (`));
+    ddl = ddl.slice(0, ddl.indexOf('\n);') + 4);
+    if (name === 'runs')
+        ddl = ddl.replace("'cancelled','timed_out'", "'cancelled','timed_out','skipped'")
+            .replace('CHECK(ended_at IS NULL OR (started_at IS NOT NULL AND ended_at>=started_at))',
+                "CHECK(ended_at IS NULL OR (started_at IS NOT NULL AND ended_at>=started_at) OR (status='skipped' AND started_at IS NULL AND ended_at>=created_at))")
+            .replace("(status IN ('queued','running','waiting_approval') AND ended_at IS NULL)",
+                "(status IN ('queued','running','waiting_approval') AND ended_at IS NULL) OR status='skipped'");
+    if (name === 'run_steps')
+        ddl = ddl.replace("'approval','action'", "'approval','action','script','dispatch'")
+            .replace("'failed','skipped'", "'failed','skipped','timed_out','cancelled'")
+            .replace('  agent_id TEXT', '  exit_code INTEGER, error_code TEXT, dispatch_id TEXT,\n  agent_id TEXT');
+    if (name === 'approvals')
+        ddl = ddl.replace('run_id TEXT NOT NULL', 'run_id TEXT')
+            .replace('  action TEXT', `  kind TEXT NOT NULL DEFAULT 'step' CHECK(kind IN ('step','routing_proposal')),
+  ref TEXT, ref_sha256 TEXT, decided_by TEXT, note TEXT,
+  action TEXT`)
+            .replace('  FOREIGN KEY(project_id,run_id)', `  CHECK(kind='step' AND run_id IS NOT NULL OR kind='routing_proposal' AND ref IS NOT NULL),
+  FOREIGN KEY(project_id,run_id)`);
+    return ddl.replace(`CREATE TABLE ${name} (`, `CREATE TABLE ${name}_v3 (`);
+}).join('\n');
+
+/** Used by the ops store to rebuild changed tables inside the v3 transaction. */
+export const OPS_RUNNER_SCHEMA = runnerTables;
+
+/** Used by the ops store to create runner state before committing schema v3. */
+export const OPS_RUNNER_STATE_SCHEMA = `
+CREATE TABLE automation_state (
+  project_id TEXT NOT NULL,
+  automation_id TEXT NOT NULL,
+  last_slot_at INTEGER NOT NULL,
+  PRIMARY KEY(project_id,automation_id),
+  FOREIGN KEY(project_id,automation_id) REFERENCES automations(project_id,id) ON DELETE RESTRICT
+);
+CREATE TABLE runner_lease (
+  id INTEGER PRIMARY KEY CHECK(id=1),
+  owner TEXT NOT NULL,
+  renewed_at INTEGER NOT NULL
+);
+`;
