@@ -23,6 +23,9 @@ export default defineConfig({
       VITE_IS_PLATFORM: 'false',
     },
     setupFiles: ['./vitest.setup.ts'],
+    // Node 25+ ships an experimental global localStorage that shadows jsdom's and is
+    // undefined without --localstorage-file; turn it off so tests get jsdom storage.
+    poolOptions: { forks: { execArgv: ['--no-experimental-webstorage'] } },
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     restoreMocks: true,
   },
