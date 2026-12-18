@@ -137,6 +137,17 @@ function buildContentDisposition(disposition: 'inline' | 'attachment', fileName:
 }
 
 /**
+ * True for content types a browser can execute script from (HTML, XHTML, SVG,
+ * XML). Used by every route that serves raw project files, so a file opened
+ * directly runs only in an opaque sandboxed origin.
+ */
+export function isActiveContentType(contentType: string): boolean {
+  const normalizedType = contentType.toLowerCase();
+  const mediaType = normalizedType.split(';')[0]?.trim() ?? '';
+  return normalizedType.startsWith('text/html') || ACTIVE_CONTENT_TYPES.includes(mediaType);
+}
+
+/**
  * Builds the security headers for a preview response: nosniff, no caching, a
  * sandbox CSP for executable content types, and an RFC 6266 Content-Disposition.
  * Consumed by the File Tree preview route (upcoming ticket).
@@ -151,9 +162,7 @@ export function previewResponseHeaders(
     'Cache-Control': 'private, no-store',
     'Content-Type': contentType,
   };
-  const normalizedType = contentType.toLowerCase();
-  const mediaType = normalizedType.split(';')[0]?.trim() ?? '';
-  if (normalizedType.startsWith('text/html') || ACTIVE_CONTENT_TYPES.includes(mediaType)) {
+  if (isActiveContentType(contentType)) {
     headers['Content-Security-Policy'] = 'sandbox allow-scripts';
   }
   headers['Content-Disposition'] = buildContentDisposition(disposition, fileName);

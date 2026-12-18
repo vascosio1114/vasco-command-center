@@ -6,6 +6,7 @@ import type {
   FileTreeServices,
   FileTreeUploadedFile,
 } from '@/shared/types.js';
+import { isActiveContentType } from '@/modules/file-tree/preview-policy.js';
 import { AppError } from '@/shared/utils.js';
 
 type FileTreeUploadLimits = {
@@ -131,9 +132,24 @@ export function createFileTreeRouter(
   }, logger));
 
   router.get('/projects/:projectId/files/content', createRouteHandler(async (request, response) => {
+    // A token in the URL would be readable by the served page through
+    // `location`; the client always sends it in the Authorization header.
+    if (Object.hasOwn(request.query, 'token')) {
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      throw new AppError('Send the token in the Authorization header', {
+        code: 'TOKEN_IN_QUERY',
+        statusCode: 400,
+      });
+    }
     const filePath = readRequiredString(request.query.path, 'path', 'Invalid file path');
     const file = await services.openFile(readProjectId(request), filePath);
     response.setHeader('Content-Type', file.contentType);
+    // Raw project files may be opened directly (the auth layer also accepts
+    // ?token=): never sniff, and run HTML/SVG/XML only in an opaque sandbox.
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    if (isActiveContentType(file.contentType)) {
+      response.setHeader('Content-Security-Policy', 'sandbox allow-scripts');
+    }
     file.stream.pipe(response);
     file.stream.on('error', (error) => {
       logger.error('Error streaming File Tree content', error);

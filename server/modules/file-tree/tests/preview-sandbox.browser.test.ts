@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import express from 'express';
 import mime from 'mime-types';
 
+import { createFileTreeRouter } from '@/modules/file-tree/file-tree.routes.js';
 import { createFilePreviewRouter } from '@/modules/file-tree/preview.routes.js';
 import { createFilePreviewService } from '@/modules/file-tree/preview.service.js';
 import type { FileTreeLogger } from '@/shared/types.js';
@@ -135,6 +136,17 @@ async function withSandboxServer(run: (baseUrl: string) => Promise<void>): Promi
     });
     // Intentionally mounted without auth middleware to model the worst case where HTML is served.
     app.use('/api/file-tree', createFilePreviewRouter(previewService, logger));
+    // The older raw-content route, backed by a fake service that streams the real file.
+    const unexpected = async (): Promise<never> => { throw new Error('unexpected call'); };
+    app.use('/api/file-tree', createFileTreeRouter({
+      browseWorkspace: unexpected, createWorkspaceFolder: unexpected, readTextFile: unexpected,
+      saveTextFile: unexpected, listProjectFiles: unexpected, createEntry: unexpected,
+      renameEntry: unexpected, deleteEntry: unexpected, storeUploadedFiles: unexpected,
+      openFile: async (_projectId, filePath) => ({
+        contentType: mime.lookup(filePath) || 'application/octet-stream',
+        stream: fs.createReadStream(path.join(projectDir, path.basename(filePath))),
+      }),
+    }, (_request, _response, next) => next(), { maximumFileSizeMegabytes: 1, maximumFileCount: 1 }, logger));
 
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -219,7 +231,10 @@ test('previewed HTML cannot read app cookies, localStorage, or sessionStorage in
       assert.ok(control.cookie.includes(SECRET_COOKIE), 'control page must see the seeded cookie');
       assert.equal(control.token, SECRET_TOKEN, 'control page must see the seeded auth token');
 
-      const previewUrl = `${baseUrl}/api/file-tree/projects/p1/preview?path=evil.html`;
+      for (const previewUrl of [
+        `${baseUrl}/api/file-tree/projects/p1/preview?path=evil.html`,
+        `${baseUrl}/api/file-tree/projects/p1/files/content?path=evil.html`,
+      ]) {
       const previewDom = await dumpDom(browserPath, profileDir, previewUrl);
       const preview = parseProbeOutput(previewDom);
 
@@ -241,6 +256,7 @@ test('previewed HTML cannot read app cookies, localStorage, or sessionStorage in
       assert.equal(preview.origin, 'null');
       assert.equal(previewDom.includes(SECRET_COOKIE), false);
       assert.equal(previewDom.includes(SECRET_TOKEN), false);
+      }
     });
   } finally {
     await removeTempDir(profileDir);
@@ -261,5 +277,17 @@ test('preview HTTP responses send sandbox CSP, nosniff, and reject query tokens'
     assert.equal(tokenResponse.status, 400);
     const tokenBody = await tokenResponse.text();
     assert.equal(tokenBody.includes(SECRET_TOKEN), false);
+
+    // The raw-content route: same headers for HTML, nosniff for everything, no token in URLs.
+    const contentResponse = await fetch(`${baseUrl}/api/file-tree/projects/p1/files/content?path=evil.html`);
+    assert.equal(contentResponse.status, 200);
+    assert.equal(contentResponse.headers.get('content-security-policy'), 'sandbox allow-scripts');
+    assert.equal(contentResponse.headers.get('x-content-type-options'), 'nosniff');
+    await contentResponse.text();
+    const contentTokenResponse = await fetch(
+      `${baseUrl}/api/file-tree/projects/p1/files/content?path=evil.html&token=${SECRET_TOKEN}`,
+    );
+    assert.equal(contentTokenResponse.status, 400);
+    assert.equal((await contentTokenResponse.text()).includes(SECRET_TOKEN), false);
   });
 });
