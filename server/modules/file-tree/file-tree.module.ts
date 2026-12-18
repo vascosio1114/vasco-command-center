@@ -8,6 +8,8 @@ import multer from 'multer';
 import { projectsDb } from '@/modules/database/index.js';
 import { createFileTreeRouter } from '@/modules/file-tree/file-tree.routes.js';
 import { createFileTreeService } from '@/modules/file-tree/file-tree.service.js';
+import { createFilePreviewRouter } from '@/modules/file-tree/preview.routes.js';
+import { createFilePreviewService } from '@/modules/file-tree/preview.service.js';
 import type {
   FileTreeFileSystem,
   FileTreeLogger,
@@ -115,3 +117,14 @@ export const fileTreeRoutes = createFileTreeRouter(
   },
   fileTreeLogger,
 );
+
+// Sandboxed preview + attachment download, mounted under the same authenticated
+// `/api/file-tree` namespace: GET /projects/:projectId/{preview,download}?path=.
+fileTreeRoutes.use(createFilePreviewRouter(
+  createFilePreviewService({
+    fileSystem: fileTreeFileSystem,
+    projects: fileTreeProjects,
+    resolveMimeType: (filePath) => mime.lookup(filePath) || 'application/octet-stream',
+  }),
+  fileTreeLogger,
+));
