@@ -16,6 +16,7 @@ import { QuestionAnswerContent } from '@/modules/chat/tools/ContentRenderers/Que
 import { PlanDisplay } from '@/modules/chat/tools/PlanDisplay';
 import { ToolStatusBadge } from '@/modules/chat/tools/ToolStatusBadge';
 import { DiffStatsBadge } from '@/modules/chat/tools/DiffStatsBadge';
+import ToolFileCard from '@/modules/chat/tools/ToolFileCard';
 import { parseToolPayload, summarizeDiff } from '@/modules/chat/utils/messageTransforms';
 import { PluginToolRenderer, findToolRendererPlugin, useOptionalPlugins } from '@/modules/plugins';
 
@@ -366,7 +367,21 @@ export const ToolRenderer: React.FC<ToolRendererProps> = memo(({
       )
       : undefined;
 
+    // Written/edited files get a card with preview and download under the call.
+    const fileCard = mode === 'input' && (toolName === 'Write' || toolName === 'Edit')
+      ? (
+        <ToolFileCard
+          toolName={toolName}
+          filePath={contentProps.filePath}
+          writtenContent={toolName === 'Write' ? contentProps.newContent : null}
+          selectedProject={selectedProject}
+          status={toolStatus}
+        />
+      )
+      : null;
+
     return (
+      <>
       <CollapsibleDisplay
         toolName={displayName}
         toolId={toolId}
@@ -380,6 +395,8 @@ export const ToolRenderer: React.FC<ToolRendererProps> = memo(({
       >
         {contentComponent}
       </CollapsibleDisplay>
+      {fileCard}
+      </>
     );
   }
 
