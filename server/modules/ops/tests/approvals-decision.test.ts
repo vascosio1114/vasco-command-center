@@ -48,13 +48,14 @@ async function fixture(t: TestContext) {
         });
         return { status: res.statusCode, body: payload ? JSON.parse(payload) : null };
     }
-    function seed(id = 'approval', options: { status?: string; expired?: boolean; project?: string; ref?: string; step?: boolean; snapshot?: unknown } = {}) {
+    function seed(id = 'approval', options: { status?: string; expired?: boolean; project?: string; ref?: string; step?: boolean; kind?: 'step' | 'routing_proposal' | 'alert'; snapshot?: unknown } = {}) {
         const status = options.status ?? 'pending';
+        const kind = options.kind ?? (options.step ? 'step' : 'routing_proposal');
         db.prepare(`INSERT INTO approvals(id,project_id,run_id,kind,ref,action,action_snapshot_json,reason,currency,
             requested_by_ref,approver_refs_json,requested_at,expires_at,status,resolved_at,decided_by)
             VALUES(?,?,?,?,?,'Change routing',?,'Reason','USD','runner','["role_operator"]',?,?,?,?,?)`).run(
-            id, options.project ?? 'vasco-os', options.step ? 'run' : null, options.step ? 'step' : 'routing_proposal',
-            options.ref ?? (options.step ? 'research' : 'routing-proposals/pending.yaml'), JSON.stringify(options.snapshot ?? { ticket: 'resolved' }),
+            id, options.project ?? 'vasco-os', kind === 'step' ? 'run' : null, kind,
+            options.ref ?? (kind === 'step' ? 'research' : kind === 'alert' ? 'alerts/notice' : 'routing-proposals/pending.yaml'), JSON.stringify(options.snapshot ?? { ticket: 'resolved' }),
             now - 10000, options.expired ? now - 1 : now + 600000, status, status === 'pending' ? null : now, status === 'approved' ? 'vasco' : null);
     }
     const row = (id = 'approval') => db.prepare('SELECT * FROM approvals WHERE id=?').get(id) as Record<string, any>;
@@ -77,6 +78,25 @@ test('reject with note returns 200 and preserves the note in the decision audit'
     assert.equal((await f.decide({ decision: 'reject', note: '唔需要' })).status, 200);
     assert.equal(f.row().status, 'rejected'); assert.equal(f.row().note, '唔需要');
     assert.equal(JSON.parse(f.row().decisions_json)[0].note, '唔需要');
+});
+
+test('alert approve returns 200, sets status approved and records decision entry', async t => {
+    const f = await fixture(t); f.seed('alert-1', { kind: 'alert' });
+    const response = await f.decide({ decision: 'approve' }, 'alert-1');
+    assert.equal(response.status, 200);
+    const row = f.row('alert-1');
+    assert.equal(row.status, 'approved'); assert.equal(row.decided_by, 'vasco'); assert.ok(row.resolved_at >= f.now);
+    assert.deepEqual(JSON.parse(row.decisions_json), [{ by: 'vasco', at: row.resolved_at, decision: 'approve', note: null }]);
+    assert.deepEqual(response.body, row);
+});
+
+test('alert reject returns 400 and leaves the alert row unchanged', async t => {
+    const f = await fixture(t); f.seed('alert-1', { kind: 'alert' });
+    const before = f.row('alert-1');
+    const response = await f.decide({ decision: 'reject', note: '唔需要' }, 'alert-1');
+    assert.equal(response.status, 400);
+    assert.deepEqual(response.body, { error: 'Invalid approval decision' });
+    assert.deepEqual(f.row('alert-1'), before);
 });
 
 test('invalid decision bodies and notes longer than 500 return 400 without writes', async t => {

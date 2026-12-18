@@ -113,7 +113,7 @@ test('v2 to v3 migration preserves rows, indexes and foreign keys and applies ne
     old.close();
     const db = openOpsStore(file);
     try {
-        assert.equal(db.pragma('user_version', { simple: true }), 3);
+        assert.equal(db.pragma('user_version', { simple: true }), 4);
         assert.equal(db.pragma('busy_timeout', { simple: true }), 5000);
         assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
         assert.equal(db.pragma('journal_mode', { simple: true }), 'wal');
@@ -142,7 +142,7 @@ test('v2 to v3 migration preserves rows, indexes and foreign keys and applies ne
     }
     finally { db.close(); }
     const reopened = openOpsStore(file);
-    try { assert.equal(reopened.pragma('user_version', { simple: true }), 3); }
+    try { assert.equal(reopened.pragma('user_version', { simple: true }), 4); }
     finally { reopened.close(); }
 });
 

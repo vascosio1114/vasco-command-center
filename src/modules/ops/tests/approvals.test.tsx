@@ -101,6 +101,34 @@ it('routing approvals show their kind and proposal filename', async () => {
     expect(screen.getByText(/改路由申請/)).toBeTruthy();
 });
 
+it('alert rows show 警報 and 已知悉, omit approve/reject, and acknowledge via approve', async () => {
+    vi.mocked(opsApi.approvals)
+        .mockResolvedValueOnce([
+            approval({ id: 'alert-pending', kind: 'alert', ref: 'alerts/disk', action: '磁碟空間警告', reason: '可用空間低於 10%' }),
+            approval({ id: 'alert-ack', kind: 'alert', ref: 'alerts/old', action: '舊警報', reason: '已處理事項', status: 'approved', effective_status: 'approved' }),
+        ])
+        .mockResolvedValueOnce([
+            approval({ id: 'alert-pending', kind: 'alert', ref: 'alerts/disk', action: '磁碟空間警告', reason: '可用空間低於 10%', status: 'approved', effective_status: 'approved' }),
+            approval({ id: 'alert-ack', kind: 'alert', ref: 'alerts/old', action: '舊警報', reason: '已處理事項', status: 'approved', effective_status: 'approved' }),
+        ]);
+    render(<ReadOnlyDetails/>);
+    const pendingCard = (await screen.findByRole('heading', { name: '磁碟空間警告' })).closest('article')!;
+    expect(pendingCard.textContent).toContain('警報');
+    expect(pendingCard.textContent).toContain('可用空間低於 10%');
+    expect(pendingCard.textContent).toContain('未知悉');
+    expect(within(pendingCard).queryByRole('button', { name: '批准' })).toBeNull();
+    expect(within(pendingCard).queryByRole('button', { name: '拒絕' })).toBeNull();
+    const ackCard = screen.getByRole('heading', { name: '舊警報' }).closest('article')!;
+    expect(ackCard.textContent).toContain('警報');
+    expect(ackCard.textContent).toContain('已知悉');
+    expect(within(ackCard).queryByRole('button')).toBeNull();
+    fireEvent.click(within(pendingCard).getByRole('button', { name: '已知悉' }));
+    await waitFor(() => expect(opsApi.decideApproval).toHaveBeenCalledWith('alert-pending', 'approve', undefined));
+    await waitFor(() => expect(opsApi.approvals).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('button', { name: '已知悉' })).toBeNull();
+    expect(screen.getByRole('heading', { name: '磁碟空間警告' }).closest('article')!.textContent).toContain('已知悉');
+});
+
 it('Today hides the unapplied section when the response is empty', async () => {
     await act(async () => { render(<MemoryRouter><Today projects={[]}/></MemoryRouter>); });
     expect(opsApi.unappliedRoutingProposals).toHaveBeenCalledTimes(1);

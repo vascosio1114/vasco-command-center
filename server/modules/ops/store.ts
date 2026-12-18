@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import Database from 'better-sqlite3';
 
-import { OPS_SCHEMA, OPS_DISPATCH_SCHEMA, OPS_RUNNER_SCHEMA, OPS_RUNNER_STATE_SCHEMA } from './schema.js';
+import { OPS_SCHEMA, OPS_DISPATCH_SCHEMA, OPS_RUNNER_SCHEMA, OPS_RUNNER_STATE_SCHEMA, OPS_ALERT_SCHEMA } from './schema.js';
 
 function canonicalTarget(file: string): string {
     if (fs.existsSync(file)) return fs.realpathSync(file);
@@ -38,7 +38,7 @@ export function openOpsStore(file = process.env.VASCO_OPS_DATABASE_PATH || path.
         db.pragma('foreign_keys = OFF');
         db.transaction(() => {
             const version = Number(db.pragma('user_version', { simple: true }));
-            if (![0, 1, 2, 3].includes(version)) throw new Error('Unsupported ops schema version');
+            if (![0, 1, 2, 3, 4].includes(version)) throw new Error('Unsupported ops schema version');
             if (version === 0) db.exec(OPS_SCHEMA);
             if (version < 2) db.exec(OPS_DISPATCH_SCHEMA);
             if (version < 3) {
@@ -52,6 +52,15 @@ export function openOpsStore(file = process.env.VASCO_OPS_DATABASE_PATH || path.
                 db.exec(OPS_RUNNER_STATE_SCHEMA);
                 if ((db.pragma('foreign_key_check') as unknown[]).length) throw new Error('Ops migration foreign key check failed');
                 db.pragma('user_version = 3');
+            }
+            if (version < 4) {
+                db.exec(OPS_ALERT_SCHEMA);
+                const columns = (db.pragma('table_info(approvals)') as Array<{ name: string }>).map(c => c.name).join(',');
+                const indexes = db.prepare("SELECT sql FROM sqlite_schema WHERE type='index' AND tbl_name='approvals' AND sql IS NOT NULL").all() as Array<{ sql: string }>;
+                db.exec('INSERT INTO approvals_v4 (' + columns + ') SELECT ' + columns + ' FROM approvals; DROP TABLE approvals; ALTER TABLE approvals_v4 RENAME TO approvals;');
+                for (const index of indexes) db.exec(index.sql);
+                if ((db.pragma('foreign_key_check') as unknown[]).length) throw new Error('Ops migration foreign key check failed');
+                db.pragma('user_version = 4');
             }
         }).immediate();
         db.pragma('foreign_keys = ON');
