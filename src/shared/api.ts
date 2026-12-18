@@ -322,6 +322,12 @@ export const api = {
   // media call sites fetch a blob through here instead of using a bare `src`.
   readFileBlob: (projectId: string, filePath: string, options: ApiRequestOptions = {}) =>
     get(fileContentPath(projectId, filePath), options),
+  /** Sandboxed preview of a project-relative file (403 denied paths, 413 over 20 MB). */
+  previewFile: (projectId: string, relativePath: string, options: ApiRequestOptions = {}) =>
+    get(`/api/file-tree/projects/${projectId}/preview${query({ path: relativePath })}`, options),
+  /** The same file as an attachment, with no size cap. */
+  downloadProjectFile: (projectId: string, relativePath: string, options: ApiRequestOptions = {}) =>
+    get(`/api/file-tree/projects/${projectId}/download${query({ path: relativePath })}`, options),
   saveFile: (projectId: string, filePath: string, content: string) =>
     put(`/api/file-tree/projects/${projectId}/file`, { filePath, content }),
   getFiles: (projectId: string, options: ApiRequestOptions = {}) =>

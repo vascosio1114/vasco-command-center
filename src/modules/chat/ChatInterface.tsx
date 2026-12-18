@@ -51,6 +51,60 @@ type ChatInterfaceProps = {
   onShowAllTasks?: (() => void) | null;
 };
 
+type ScrollToLatestButtonProps = {
+  isUserScrolledUp: boolean;
+  hasNewMessagesBelow: boolean;
+  hasMessages: boolean;
+  onClick: () => void;
+  label: string;
+};
+
+/** Used by ChatInterface in the chat module (and its unit test) to jump back to the latest message. */
+export function ScrollToLatestButton({
+  isUserScrolledUp,
+  hasNewMessagesBelow,
+  hasMessages,
+  onClick,
+  label,
+}: ScrollToLatestButtonProps) {
+  if (!isUserScrolledUp || !hasMessages) {
+    return null;
+  }
+
+  return (
+    <div
+      aria-live="polite"
+      className={
+        hasNewMessagesBelow
+          ? 'pointer-events-none absolute -top-14 left-0 right-0 z-20 flex justify-center'
+          : 'pointer-events-none absolute -top-11 left-0 right-0 z-20 flex justify-center'
+      }
+    >
+      {hasNewMessagesBelow ? (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label="跳到最新訊息"
+          className="pointer-events-auto inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-colors duration-200 hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ArrowDownIcon className="h-4 w-4" aria-hidden />
+          新訊息
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={label}
+          className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-border/50 bg-card text-muted-foreground shadow-sm transition-all duration-200 hover:bg-accent hover:text-foreground"
+          title={label}
+        >
+          <ArrowDownIcon className="h-4 w-4" aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+}
+
 /**
  * Used by the project-workspace module (via the chat barrel) to render a
  * project session's chat tab; it owns the session, provider, realtime and
@@ -117,6 +171,7 @@ function ChatInterface({
     totalMessages,
     isUserScrolledUp,
     setIsUserScrolledUp,
+    hasNewMessagesBelow,
     tokenBudget,
     setTokenBudget,
     visibleMessageCount,
@@ -575,19 +630,13 @@ function ChatInterface({
         </MarkdownWorkspaceContext.Provider>
 
         <div className="relative flex-shrink-0">
-          {isUserScrolledUp && chatMessages.length > 0 && (
-            <div className="pointer-events-none absolute -top-11 left-0 right-0 z-20 flex justify-center">
-              <button
-                type="button"
-                onClick={scrollToBottomAndReset}
-                aria-label={t('input.scrollToBottom', { defaultValue: 'Scroll to bottom' })}
-                className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-border/50 bg-card text-muted-foreground shadow-sm transition-all duration-200 hover:bg-accent hover:text-foreground"
-                title={t('input.scrollToBottom', { defaultValue: 'Scroll to bottom' })}
-              >
-                <ArrowDownIcon className="h-4 w-4" aria-hidden />
-              </button>
-            </div>
-          )}
+          <ScrollToLatestButton
+            isUserScrolledUp={isUserScrolledUp}
+            hasNewMessagesBelow={hasNewMessagesBelow}
+            hasMessages={chatMessages.length > 0}
+            onClick={scrollToBottomAndReset}
+            label={t('input.scrollToBottom', { defaultValue: 'Scroll to bottom' })}
+          />
 
           <ChatComposer
           pendingPermissionRequests={pendingPermissionRequests}

@@ -17,6 +17,9 @@ import { mergeSideQuestions } from '@/modules/chat/utils/sideQuestions';
 
 const INITIAL_VISIBLE_MESSAGES = 100;
 
+/** Distance from the bottom within which the transcript sticks to incoming messages. */
+const STICK_TO_BOTTOM_THRESHOLD_PX = 80;
+
 /** Messages kept below a search hit so it lands mid-viewport rather than at the edge. */
 const SEARCH_TARGET_CONTEXT_MESSAGES = 20;
 
@@ -133,6 +136,22 @@ function captureScrollRestoreState(container: HTMLDivElement): ScrollRestoreStat
   };
 }
 
+/**
+ * The scroll state a prepend should restore, taken once the older page is in
+ * hand. The scroll that triggered the load keeps going while the request is in
+ * flight (momentum on a phone, a slow link anywhere); restoring what was
+ * captured when the request went out undid that scrolling (#1574). The page
+ * renders after this synchronous continuation, so the layout read here is
+ * still the one the reader sees. A Chat tab hidden meanwhile has no layout to
+ * read, so the request-time state stands in.
+ */
+function latestScrollRestoreState(
+  container: HTMLDivElement,
+  requestState: ScrollRestoreState,
+): ScrollRestoreState {
+  return container.getClientRects().length > 0 ? captureScrollRestoreState(container) : requestState;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Helper: Convert a ChatMessage to a NormalizedMessage for the store */
 /* ------------------------------------------------------------------ */
@@ -214,6 +233,8 @@ export function useChatSessionState({
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [totalMessages, setTotalMessages] = useState(0);
   const [isUserScrolledUp, setIsUserScrolledUp] = useState(false);
+  // Tracks unread transcript updates while scrolled up to drive the jump-to-bottom indicator.
+  const [hasNewMessagesBelow, setHasNewMessagesBelow] = useState(false);
   const [tokenBudget, setTokenBudget] = useState<Record<string, unknown> | null>(null);
   const [visibleMessageCount, setVisibleMessageCount] = useState(INITIAL_VISIBLE_MESSAGES);
   const [allMessagesLoaded, setAllMessagesLoaded] = useState(false);
@@ -240,6 +261,10 @@ export function useChatSessionState({
    * time, a scroll-up inside that window is silently undone.
    */
   const isUserScrolledUpRef = useRef(false);
+  const scrollToBottomRafRef = useRef<number | null>(null);
+  const prevTranscriptTailRef = useRef<{ sessionKey: string; length: number; lastMessage: ChatMessage | undefined }>({
+    sessionKey: `${selectedProject?.projectId ?? ''}:${selectedSession?.id ?? ''}`, length: 0, lastMessage: undefined,
+  });
   const isLoadingMoreRef = useRef(false);
   const allMessagesLoadedRef = useRef(false);
   const topLoadLockRef = useRef(false);
@@ -457,6 +482,7 @@ export function useChatSessionState({
   // hook and driven from the composer.
   useEffect(() => {
     isUserScrolledUpRef.current = isUserScrolledUp;
+    if (!isUserScrolledUp) setHasNewMessagesBelow(false);
   }, [isUserScrolledUp]);
 
   const scrollToBottom = useCallback(() => {
@@ -465,8 +491,29 @@ export function useChatSessionState({
     container.scrollTop = container.scrollHeight;
   }, []);
 
+  /**
+   * Follows a streaming reply as it grows: at most one scroll write per
+   * animation frame however many tokens land in it. Kept apart from
+   * `scrollToBottom`, whose callers measure synchronously right after it.
+   */
+  const followStreamToBottom = useCallback(() => {
+    if (scrollToBottomRafRef.current !== null) return;
+    scrollToBottomRafRef.current = requestAnimationFrame(() => {
+      scrollToBottomRafRef.current = null;
+      if (!isUserScrolledUpRef.current) scrollToBottom();
+    });
+  }, [scrollToBottom]);
+
+  useEffect(() => () => {
+    if (scrollToBottomRafRef.current !== null) {
+      cancelAnimationFrame(scrollToBottomRafRef.current);
+      scrollToBottomRafRef.current = null;
+    }
+  }, []);
+
   const scrollToBottomAndReset = useCallback(() => {
     scrollToBottom();
+    setHasNewMessagesBelow(false);
     if (allMessagesLoaded) {
       setVisibleMessageCount(INITIAL_VISIBLE_MESSAGES);
       setAllMessagesLoaded(false);
@@ -478,7 +525,7 @@ export function useChatSessionState({
     const container = scrollContainerRef.current;
     if (!container) return false;
     const { scrollTop, scrollHeight, clientHeight } = container;
-    return scrollHeight - scrollTop - clientHeight < 50;
+    return scrollHeight - scrollTop - clientHeight < STICK_TO_BOTTOM_THRESHOLD_PX;
   }, []);
 
   const loadOlderMessages = useCallback(
@@ -490,7 +537,7 @@ export function useChatSessionState({
 
       isLoadingMoreRef.current = true;
       setIsLoadingMoreMessages(true);
-      const scrollRestoreState = captureScrollRestoreState(container);
+      const requestScrollState = captureScrollRestoreState(container);
 
       try {
         const result = await sessionStore.fetchMore(selectedSession.id, {
@@ -521,7 +568,7 @@ export function useChatSessionState({
           return false;
         }
 
-        pendingScrollRestoreRef.current = scrollRestoreState;
+        pendingScrollRestoreRef.current = latestScrollRestoreState(container, requestScrollState);
         setVisibleMessageCount((prev) => prev + SESSION_MESSAGES_PAGE_SIZE);
         if (!slot.hasMore) {
           allMessagesLoadedRef.current = true;
@@ -548,6 +595,7 @@ export function useChatSessionState({
 
     const nearBottom = isNearBottom();
     setIsUserScrolledUp(!nearBottom);
+    if (nearBottom) setHasNewMessagesBelow(false);
     scrollPositionRef.current = {
       height: container.scrollHeight,
       top: container.scrollTop,
@@ -636,6 +684,7 @@ export function useChatSessionState({
     pendingScrollRestoreRef.current = null;
     wasNearTopRef.current = false;
     setIsUserScrolledUp(false);
+    setHasNewMessagesBelow(false);
   }, [selectedProject?.projectId, selectedSession?.id]);
 
   // Initial scroll to bottom — robust to lazy content reflow.
@@ -1027,6 +1076,33 @@ export function useChatSessionState({
     }
   }, [chatMessages.length, isActive, isLoadingMoreMessages, isUserScrolledUp, scrollToBottom]);
 
+  const lastChatMessage = chatMessages[chatMessages.length - 1];
+  const sessionScrollKey = `${selectedProject?.projectId ?? ''}:${selectedSession?.id ?? ''}`;
+  // Capture before the layout effect clears pendingScrollRestoreRef on older-history prepends.
+  const hasPendingScrollRestore = pendingScrollRestoreRef.current !== null;
+
+  useEffect(() => {
+    const prev = prevTranscriptTailRef.current;
+    prevTranscriptTailRef.current = { sessionKey: sessionScrollKey, length: chatMessages.length, lastMessage: lastChatMessage };
+    if (prev.sessionKey !== sessionScrollKey) return;
+    if (!isActive || chatMessages.length === 0) return;
+    if (isLoadingMoreRef.current || isLoadingMoreMessages || pendingScrollRestoreRef.current || hasPendingScrollRestore) return;
+    const appendedNewMessage = chatMessages.length > prev.length && lastChatMessage !== prev.lastMessage;
+    const lastMessageGrew =
+      chatMessages.length === prev.length
+      && prev.lastMessage !== undefined
+      && lastChatMessage !== undefined
+      && lastChatMessage !== prev.lastMessage
+      && lastChatMessage.content !== prev.lastMessage.content;
+
+    if (isUserScrolledUp) {
+      if (appendedNewMessage || lastMessageGrew) setHasNewMessagesBelow(true);
+    } else if (lastMessageGrew) {
+      // Appends are followed by the length effect above; growth in place is followed here.
+      followStreamToBottom();
+    }
+  }, [chatMessages.length, followStreamToBottom, hasPendingScrollRestore, isActive, isLoadingMoreMessages, isUserScrolledUp, lastChatMessage, sessionScrollKey]);
+
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
@@ -1052,7 +1128,7 @@ export function useChatSessionState({
     }
 
     const container = scrollContainerRef.current;
-    const scrollRestoreState = container ? captureScrollRestoreState(container) : null;
+    const requestScrollState = container ? captureScrollRestoreState(container) : null;
 
     try {
       const slot = await sessionStore.fetchFromServer(requestSessionId, {
@@ -1067,8 +1143,8 @@ export function useChatSessionState({
       if (currentSessionId !== requestSessionId) return;
 
       if (slot) {
-        if (scrollRestoreState) {
-          pendingScrollRestoreRef.current = scrollRestoreState;
+        if (container && requestScrollState) {
+          pendingScrollRestoreRef.current = latestScrollRestoreState(container, requestScrollState);
         }
 
         setHasMoreMessages(false);
@@ -1175,6 +1251,7 @@ export function useChatSessionState({
     totalMessages,
     isUserScrolledUp,
     setIsUserScrolledUp,
+    hasNewMessagesBelow,
     tokenBudget,
     setTokenBudget,
     visibleMessageCount,
