@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { opsApi } from '@/shared/api';
+
+const KIND_LABELS: Record<string, string> = { alert: '警報', routing_proposal: '改路由申請' };
+const STATUS_LABELS: Record<string, string> = { pending: '等審批', approved: '已批准', rejected: '已拒絕', cancelled: '已取消' };
+const ALERT_STATUS_LABELS: Record<string, string> = { pending: '未知悉', approved: '已知悉' };
+
 /** Used by ops routes to decide approvals and inspect run history. */
 export function ReadOnlyDetails({ project, automation }: { project?: string; automation?: string }) {
     // The request key determines whether these rows are approvals or run history.
@@ -45,13 +50,14 @@ export function ReadOnlyDetails({ project, automation }: { project?: string; aut
         finally { setBusy(false); }
     }
     const time = (at: number) => new Date(at).toLocaleString('zh-HK');
-    const labels: Record<string, string> = { pending: '等審批', approved: '已批准', rejected: '已拒絕', cancelled: '已取消' };
     return <>
         <h2>{automation ? '執行紀錄' : '審批'}</h2>
         {error && <p role="alert">{error}</p>}
         {!rows ? <p>載入中…</p> : !rows.length ? <p className="ops-empty">未有數據</p> : rows.map(row => {
             const expired = row.effective_status === 'expired' || row.status === 'expired' || (row.status === 'pending' && row.expires_at <= now);
             const pending = row.status === 'pending' && !expired;
+            const isAlert = row.kind === 'alert';
+            const statusLabel = expired ? '已過期' : ((isAlert && ALERT_STATUS_LABELS[row.status]) || STATUS_LABELS[row.status] || row.status);
             return <article className="ops-widget" key={row.id}>{automation
                 ? <button onClick={() => {
                     const current = generation.current;
@@ -60,14 +66,16 @@ export function ReadOnlyDetails({ project, automation }: { project?: string; aut
                         .catch(() => { if (current === generation.current) setError('未能載入執行詳情'); });
                 }}>{row.status} · {time(row.created_at)}</button>
                 : <>
-                    <small>{row.project} · {row.kind === 'routing_proposal' ? '改路由申請' : '步驟審批'}</small>
+                    <small>{row.project} · {KIND_LABELS[row.kind] || '步驟審批'}</small>
                     <h3>{row.action}</h3><p>{row.reason}</p>
-                    <p>{row.currency} {(row.amount_minor / 100).toFixed(2)} · {expired ? '已過期' : (labels[row.status] || row.status)}</p>
+                    <p>{isAlert ? statusLabel : `${row.currency} ${(row.amount_minor / 100).toFixed(2)} · ${statusLabel}`}</p>
                     {pending && <p>仲有 {Math.max(1, Math.ceil((row.expires_at - now) / 60000))} 分鐘到期</p>}
                     {row.kind === 'routing_proposal' && <p>{row.ref?.split('/').pop()}</p>}
                     {row.decided_by && <p>{row.decided_by} · {row.resolved_at != null ? time(row.resolved_at) : ''}</p>}
                     {row.note && <p>{row.note}</p>}
-                    {pending && <>
+                    {pending && (isAlert
+                        ? <button disabled={busy} onClick={() => void decide(row.id, 'approve')}>已知悉</button>
+                        : <>
                         <button disabled={busy} onClick={() => void decide(row.id, 'approve')}>批准</button>
                         <button disabled={busy} onClick={() => setRejection({ id: row.id, note: '' })}>拒絕</button>
                         {rejection?.id === row.id && <form onSubmit={event => { event.preventDefault(); void decide(row.id, 'reject', rejection?.note ?? ''); }}>
@@ -76,7 +84,7 @@ export function ReadOnlyDetails({ project, automation }: { project?: string; aut
                             <button disabled={busy} type="submit">確認拒絕</button>
                             <button disabled={busy} type="button" onClick={() => setRejection(null)}>取消</button>
                         </form>}
-                    </>}
+                    </>)}
                 </>}</article>;
         })}
         {detail && <section className="ops-widget"><h3>步驟</h3>

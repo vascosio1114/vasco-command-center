@@ -183,8 +183,9 @@ export function createOpsService(discover: () => Promise<Array<{
             const allowed = await approvalProjects();
             const db = store();
             return db.transaction(() => {
-                const row = db.prepare('SELECT project_id FROM approvals WHERE id=?').get(id) as { project_id: string } | undefined;
+                const row = db.prepare('SELECT project_id,kind FROM approvals WHERE id=?').get(id) as { project_id: string; kind: string } | undefined;
                 if (!row || !allowed.some(p => p.id === row.project_id)) return { status: 404, body: { error: 'Approval unavailable' } };
+                if (row.kind === 'alert' && decision !== 'approve') return { status: 400, body: { error: 'Invalid approval decision' } };
                 const now = Date.now();
                 const result = db.prepare(`UPDATE approvals SET status=?,resolved_at=?,decided_by=?,note=?,
                     decisions_json=json_insert(decisions_json,'$[#]',json_object('by',?,'at',?,'decision',?,'note',?))

@@ -26,9 +26,9 @@ function fixture(t: { after: (fn: () => void) => void }) {
     return { base, db, write: (name: string, events: unknown[]) => fs.writeFileSync(path.join(base, name), events.map(e => JSON.stringify(e)).join('\n') + '\n') };
 }
 
-test('fresh store is v3; v1 upgrade preserves existing rows and is repeatable', t => {
+test('fresh store is v4; v1 upgrade preserves existing rows and is repeatable', t => {
     const { base, db } = fixture(t);
-    assert.equal(db.pragma('user_version', { simple: true }), 3);
+    assert.equal(db.pragma('user_version', { simple: true }), 4);
     assert.deepEqual(db.pragma('foreign_key_list(dispatches)'), []);
     assert.equal((db.pragma('index_list(dispatches)') as unknown[]).length, 4);
     const file = path.join(base, 'v1.db');
@@ -41,7 +41,7 @@ test('fresh store is v3; v1 upgrade preserves existing rows and is repeatable', 
     for (let i = 0; i < 2; i++) {
         const upgraded = openOpsStore(file);
         try {
-            assert.equal(upgraded.pragma('user_version', { simple: true }), 3);
+            assert.equal(upgraded.pragma('user_version', { simple: true }), 4);
             assert.deepEqual(upgraded.prepare('SELECT * FROM projects').all(), before);
             assert.equal(upgraded.prepare('SELECT count(*) FROM dispatches').pluck().get(), 0);
         } finally { upgraded.close(); }

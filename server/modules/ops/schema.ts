@@ -234,3 +234,15 @@ CREATE TABLE runner_lease (
   renewed_at INTEGER NOT NULL
 );
 `;
+
+const alertApprovals = OPS_RUNNER_SCHEMA.slice(OPS_RUNNER_SCHEMA.indexOf('CREATE TABLE approvals_v3 ('));
+
+/** Used by the ops store to rebuild approvals inside the v4 transaction. */
+export const OPS_ALERT_SCHEMA = alertApprovals
+    .slice(0, alertApprovals.indexOf('\n);') + 4)
+    .replace('CREATE TABLE approvals_v3 (', 'CREATE TABLE approvals_v4 (')
+    .replace("CHECK(kind IN ('step','routing_proposal'))", "CHECK(kind IN ('step','routing_proposal','alert'))")
+    .replace(
+        "CHECK(kind='step' AND run_id IS NOT NULL OR kind='routing_proposal' AND ref IS NOT NULL)",
+        "CHECK(kind='step' AND run_id IS NOT NULL OR kind='routing_proposal' AND ref IS NOT NULL OR kind='alert' AND ref IS NOT NULL AND run_id IS NULL)",
+    );
