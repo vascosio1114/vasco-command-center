@@ -43,7 +43,7 @@ export function OpsWorkspace({ cloudProjects, onSession, onLoadMore }: {
         setError('未能儲存次序');
     } };
     return <div className={`ops-workspace ${drawer ? 'ops-drawer-open' : ''}`}>
-    {!bare && <header className="ops-top"><button className="ops-menu" ref={menu} aria-label="開啟項目樹" aria-expanded={drawer} onClick={() => setDrawer(true)}>☰</button><Link className="ops-brand" to="/ops">v <strong>Vasco</strong></Link><nav aria-label="工作模式"><Link to="/">對話</Link> ↔ <Link aria-current="page" to="/ops">營運</Link></nav></header>}
+    {!bare && <header className="ops-top"><button className="ops-menu" ref={menu} aria-label="開啟項目樹" aria-expanded={drawer} onClick={() => setDrawer(true)}>☰</button><Link className="ops-brand" to="/ops"><img src="/logo-64.png" alt="" aria-hidden="true" width={28} height={28} /><strong>Vasco</strong></Link><nav aria-label="工作模式"><Link to="/">對話</Link> ↔ <Link aria-current="page" to="/ops">營運</Link></nav></header>}
     <div className="ops-layout">{!bare && <><button className="ops-scrim" aria-label="關閉項目樹" onClick={close}/><aside ref={aside} aria-label="項目導覽" onKeyDown={e => { if (e.key === 'Escape')
         close(); if (drawer && e.key === 'Tab') {
         const items = Array.from(aside.current!.querySelectorAll<HTMLElement>('button,a,[tabindex="0"]'));

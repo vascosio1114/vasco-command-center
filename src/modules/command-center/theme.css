@@ -84,11 +84,7 @@ html body, .vasco-workspace, .vasco-workspace .font-sans, .vasco-workspace .font
 }
 
 .vasco-brand { display: flex; min-width: 0; align-items: center; gap: 10px; }
-.vasco-brand-mark {
-  display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px;
-  border-radius: 7px; background: var(--vasco-text); color: var(--vasco-surface);
-  font: 18px Georgia, serif;
-}
+.vasco-brand-mark { display: block; flex-shrink: 0; width: 30px; height: 30px; object-fit: contain; }
 .vasco-brand h1 { font-size: 17px; font-weight: 650; letter-spacing: -.5px; line-height: 1.3; }
 .vasco-brand p { margin: 2px 0 0; color: var(--vasco-muted); font-size: 11px; }
 .vasco-workspace .vasco-sidebar { background: var(--vasco-sidebar); backdrop-filter: none; }
